@@ -65,7 +65,15 @@ jobs:
           NOVA_STORE_PASSWORD: ${{ secrets.NOVA_STORE_PASSWORD }}
           NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
           NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          for attempt in 1 2 3; do
+            if gradle :app:assembleRelease --no-daemon --stacktrace; then
+              exit 0
+            fi
+            echo "::warning::Gradle attempt $attempt failed; retrying in 30s"
+            sleep 30
+          done
+          exit 1
 
       - name: Package artifact
         run: |
