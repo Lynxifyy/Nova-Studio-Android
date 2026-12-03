@@ -5,7 +5,8 @@ Last verified: **2026-12-03** in the container described below.
 ## Environment actually used
 
 - Node.js 24.22.3, npm 12.2.2, Python 3.13.15, Chromium (Playwright 1.65).
-- **No JDK, Android SDK, Gradle, Rust or C++ toolchain.**
+- JDK 21, Android SDK 35 / build-tools 35.0.0 and Gradle 8.9 were installed during this session to
+  build the APK. **No Rust or C++ toolchain** is available.
 - SQLite via `node:sqlite`; database at `data/nova.db`; exports at `data/exports`.
 
 Everything below was executed here, not assumed.
@@ -20,8 +21,24 @@ Everything below was executed here, not assumed.
 | 4. Test mode: interactions, states, navigation, inputs, separation from editing | Done | E2E checks “test mode exposes the live document”, “test mode navigation switches screens” |
 | 5. Formats: JSON, HTML/CSS/JS, Compose, Android XML, M3, native Android, ImGui, SVG | Done (with declared compatibility limits) | Adapter generation exercised for all 10; code view E2E checks Compose Kotlin and HTML regeneration |
 | 6. Customisation: deep inspectors, effects, glassmorphism, tokens, reusable components | Done | E2E “inspector exposes glassmorphism controls”; glass presets and effects in `Inspector.tsx` / renderer |
-| 7. Projects & accounts: dashboard, autosave, history, OAuth, cloud sync/collaboration | Done (OAuth requires provider credentials; Proton unsupported) | 25 server tests; E2E invite/accept/presence/live ops/role enforcement |
+| 7. Projects & accounts: dashboard, autosave, history, OAuth, cloud sync/collaboration | Done (OAuth requires provider credentials; Proton unsupported) | 27 server tests; E2E invite/accept/presence/live ops/role enforcement |
 | 8. Polish & quality: workflows, bugs, performance, accessibility, builds, exports, recovery | Ongoing but release-ready for the definition of done | 29/29 E2E checks; full ZIP export verified |
+| 9. Android APK and release automation | Done | Local `gradle :app:assembleRelease`; CI run 47225101664 built, release-key signed and published `v1.0.0` |
+
+## Android APK
+
+`apps/android` is a dependency-free Android client (package `studio.nova.app`, API 26+) that
+connects to a Nova Studio server. It has first-run server setup, file picking, DownloadManager
+downloads, error recovery and a dark Material shell. The release APK was built locally and by
+`.github/workflows/build.yml`, signed with the Nova Studio release key, verified with `apksigner`,
+and published as GitHub release **v1.0.0** with a SHA-256 checksum.
+
+```
+certificate SHA-256 0F:4D:B8:EE:3D:3E:9C:B7:DE:6C:1B:4B:C6:9C:17:16:F6:2F:56:08:FF:42:24:9E:6A:D5:AC:47:8E:BC:08:61
+release             https://github.com/Lynxifyy/Nova-Studio-Android/releases/tag/v1.0.0
+```
+
+See [android.md](android.md) for the build, signing secrets and limitations.
 
 ## Verification log
 

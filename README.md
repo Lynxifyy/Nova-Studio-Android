@@ -121,7 +121,7 @@ ANDROID_HOME=/path/to/android-sdk gradle :app:assembleRelease
 ```
 
 `.github/workflows/build.yml` builds and signs the APK on CI, uploads it as an artifact, and
-publishes a GitHub release for tags matching `v*`. See [docs/android.md](docs/android.md).
+publishes a GitHub release for tags matching `v*`. See [docs/android.md](docs/android.md). Download the signed APK from [release v1.0.0](https://github.com/Lynxifyy/Nova-Studio-Android/releases/tag/v1.0.0).
 
 ## Quick start
 
