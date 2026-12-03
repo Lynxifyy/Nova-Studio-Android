@@ -110,6 +110,19 @@ download button are shown in the dialog.
 
 ---
 
+## Android APK
+
+`apps/android` is a dependency-free Android client (API 26+) that connects to a Nova Studio server.
+On first launch it asks for the server address, then opens the full studio. Build it locally with:
+
+```bash
+cd apps/android
+ANDROID_HOME=/path/to/android-sdk gradle :app:assembleRelease
+```
+
+`.github/workflows/build.yml` builds and signs the APK on CI, uploads it as an artifact, and
+publishes a GitHub release for tags matching `v*`. See [docs/android.md](docs/android.md).
+
 ## Quick start
 
 Requirements: **Node.js >= 22.5** (tested on 24.22.3) and npm. No JDK, Android SDK, Rust toolchain
