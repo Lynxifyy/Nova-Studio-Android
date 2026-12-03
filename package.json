@@ -1,0 +1,35 @@
+{
+  "name": "nova-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm run dev -w @nova/server",
+    "dev:web": "npm run dev -w @nova/web",
+    "build": "npm run build -w @nova/web",
+    "start": "npm run start -w @nova/server",
+    "test": "npm run test -w @nova/core && npm run test -w @nova/server && npm run test -w @nova/web",
+    "typecheck": "npm run typecheck -w @nova/core && npm run typecheck -w @nova/server && npm run typecheck -w @nova/web",
+    "test:e2e": "node apps/web/e2e/smoke.mjs",
+    "verify": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "tsx": "^4.20.6",
+    "@types/node": "^24.9.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "playwright@1.65.2": true
+  }
+}
