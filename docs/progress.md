@@ -145,6 +145,16 @@ Preview PNGs were produced by Chromium from the shared renderer (not placeholder
   (11.4 MB, certificate SHA-256 `0F:4D:B8:EE…`), 78 TypeScript tests still passing.
   Published as the `v1.3.0` release.
 
+## v1.3.0 published (2026-12-04)
+
+- `main` commit `30fb162` ("Release Nova Studio 1.3.0") and annotated tag `v1.3.0` pushed.
+- GitHub release: https://github.com/Lynxifyy/Nova-Studio-Android/releases/tag/v1.3.0
+  - `NovaStudio-v1.3.0.apk` 11,362,200 bytes, SHA-256
+    `e8aa537e619f997b788ba0830fa134cfeb4c054ac80ae403512e2f152f212539`.
+  - `NovaStudio-v1.3.0.apk.sha256` attached.
+  - Signed by the existing Nova Studio key; package `studio.nova.app`, versionCode 4, versionName 1.3.0.
+- CI: tag run `47396626024` succeeded and published the release.
+
 ## 1.2.0 polish
 
 - **Android renderer**: corrected modifier order (alpha → blur → shadow → clip → background →
