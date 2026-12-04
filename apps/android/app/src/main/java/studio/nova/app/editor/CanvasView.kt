@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -26,10 +27,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BatteryFull
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +52,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -54,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import studio.nova.app.model.NovaNode
 import studio.nova.app.model.NovaProject
@@ -88,6 +96,7 @@ fun EditorCanvas(
     testSessionKey: Int = 0,
     onAction: (NovaNode) -> Unit = {},
     onZoom: (Float) -> Unit = {},
+    onCustomize: (String) -> Unit = {},
 ) {
     val screen = if (mode == EditorMode.TEST) testScreen ?: project.activeScreen() else project.activeScreen()
     val density = LocalDensity.current.density
@@ -121,6 +130,26 @@ fun EditorCanvas(
         val frameWidth = screen.width * scale
         val frameHeight = screen.height * scale
         val frameShape = RoundedCornerShape(34.dp)
+
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(NovaBlue.copy(alpha = 0.09f), Color.Transparent),
+                    center = center,
+                    radius = size.maxDimension * 0.85f,
+                ),
+            )
+            val step = 28.dp.toPx()
+            var x = 0f
+            while (x <= size.width) {
+                var y = 0f
+                while (y <= size.height) {
+                    drawCircle(Color.White.copy(alpha = 0.055f), radius = 1.1.dp.toPx(), center = Offset(x, y))
+                    y += step
+                }
+                x += step
+            }
+        }
 
         Box(
             Modifier
@@ -167,10 +196,25 @@ fun EditorCanvas(
                         mode = mode,
                         testSessionKey = testSessionKey,
                         onAction = onAction,
+                        onCustomize = onCustomize,
                     )
                 }
 
                 DeviceChrome(screen = screen, mode = mode)
+            }
+
+            Surface(
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-28).dp),
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 3.dp,
+            ) {
+                Text(
+                    "${screen.name}  ·  ${screen.width} × ${screen.height}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                )
             }
 
             if (mode == EditorMode.DESIGN) {
@@ -199,6 +243,32 @@ fun EditorCanvas(
                     scale = scale,
                     density = density,
                 )
+            }
+        }
+
+        Surface(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 4.dp,
+            shadowElevation = 8.dp,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onZoom((zoom - 0.1f).coerceAtLeast(0.4f)) }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Outlined.Remove, contentDescription = "Zoom out", modifier = Modifier.size(17.dp))
+                }
+                Text(
+                    "${(zoom * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(42.dp),
+                )
+                IconButton(onClick = { onZoom((zoom + 0.1f).coerceAtMost(2f)) }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Outlined.Add, contentDescription = "Zoom in", modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = { onZoom(1f) }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Outlined.CenterFocusStrong, contentDescription = "Reset zoom", modifier = Modifier.size(17.dp))
+                }
             }
         }
     }
@@ -251,6 +321,7 @@ private fun ScreenContent(
     mode: EditorMode,
     testSessionKey: Int,
     onAction: (NovaNode) -> Unit,
+    onCustomize: (String) -> Unit,
 ) {
     val density = LocalDensity.current.density
     Box(
@@ -286,6 +357,10 @@ private fun ScreenContent(
                             .pointerInput(node.id, node.locked) {
                                 detectTapGestures(
                                     onTap = { vm.select(node.id) },
+                                    onDoubleTap = {
+                                        vm.select(node.id)
+                                        onCustomize(node.id)
+                                    },
                                     onLongPress = { vm.select(node.id, additive = true) },
                                 )
                             }

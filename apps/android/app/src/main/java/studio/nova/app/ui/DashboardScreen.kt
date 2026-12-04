@@ -3,6 +3,7 @@ package studio.nova.app.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -51,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -72,6 +75,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +85,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import studio.nova.app.BuildConfig
+import studio.nova.app.R
 import studio.nova.app.data.ProjectStore
 import studio.nova.app.editor.EditorViewModel
 import studio.nova.app.model.DeviceSpec
@@ -151,15 +156,11 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Brush.linearGradient(listOf(NovaBlue, NovaViolet))),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
+                        Image(
+                            painter = painterResource(R.drawable.nova_mark),
+                            contentDescription = null,
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)),
+                        )
                         Spacer(Modifier.width(11.dp))
                         Column {
                             Text("Nova Studio", style = MaterialTheme.typography.titleLarge)
@@ -204,6 +205,18 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
                 onCreate = { showCreate = true },
                 onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             )
+            WorkspaceStats(projects)
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Your projects", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(
+                    "${filtered.size} shown",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -336,6 +349,47 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
 }
 
 @Composable
+private fun WorkspaceStats(projects: List<ProjectSummary>) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatPill("Projects", projects.count { !it.archived }.toString(), Icons.Outlined.FolderOpen, Modifier.weight(1f))
+        StatPill("Screens", projects.filter { !it.archived }.sumOf { it.screenCount }.toString(), Icons.Outlined.Layers, Modifier.weight(1f))
+        StatPill("Favorites", projects.count { it.favorite && !it.archived }.toString(), Icons.Outlined.Star, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun StatPill(
+    label: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(value, style = MaterialTheme.typography.titleMedium)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
 private fun DashboardHero(projectCount: Int, onCreate: () -> Unit, onImport: () -> Unit) {
     Box(
         Modifier
@@ -457,6 +511,7 @@ private fun ProjectCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniTag(project.deviceName)
                     MiniTag("${project.screenCount} screens")
+                    MiniTag(project.format)
                     if (project.favorite) MiniTag("Favorite", MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.height(6.dp))
@@ -637,7 +692,7 @@ private fun CreateProjectDialog(
                 )
                 Text("Template", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Starter", "Blank", "Login", "Dashboard").forEach { option ->
+                    listOf("Starter", "Showcase", "Blank", "Login", "Dashboard").forEach { option ->
                         FilterChip(
                             selected = template == option,
                             onClick = { template = option },

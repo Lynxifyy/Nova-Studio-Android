@@ -37,9 +37,9 @@ and published as a GitHub release with a SHA-256 checksum.
 
 ```
 certificate SHA-256 0F:4D:B8:EE:3D:3E:9C:B7:DE:6C:1B:4B:C6:9C:17:16:F6:2F:56:08:FF:42:24:9E:6A:D5:AC:47:8E:BC:08:61
-native tests        7 passed (templates, registry, serialization, JSON/HTML/Compose generation)
-android lint        clean (0 errors)
-release APK         11 MB, versionCode 3, versionName 1.2.0, Compose only
+native tests        10 passed (templates, registry, serialization, customisation fields, JSON/HTML/Compose generation)
+android lint        clean (0 errors, 8 dependency/icon informational warnings)
+release APK         11.4 MB, versionCode 3, versionName 1.2.0, Compose only
 ```
 
 See [android.md](android.md) for the native architecture, build, cloud configuration and limits.
@@ -123,7 +123,28 @@ Preview PNGs were produced by Chromium from the shared renderer (not placeholder
 | Collaborate | Accounts, discovery, invites, roles, WS presence/live ops, comments, notifications |
 | Permissions enforced server-side | REST guard + WS checks, tested 403 for viewers |
 
-## 1.2.0 polish (this session)
+## Android component customiser and visual refresh (unreleased)
+
+- **New launcher icon**: layered 1024×1024 SVG source, adaptive background/foreground/monochrome
+  layers, density-specific legacy PNGs and a circular round icon. The in-app header and dashboard use
+  a dedicated 160 px brand mark.
+- **Expanded component library**: Label, Chip, FAB, Segmented control, Stepper, Rating, Stat,
+  Table, Timeline, Banner, Snackbar, Code block, Media, Upload, OTP and Map, each with defaults,
+  descriptions and a “new” badge.
+- **Double-tap customiser**: `CustomizeSheet.kt` provides Content, Style, Layout and Action tabs,
+  live updates, image picking with persisted URI permission, glass preset, typography, effects,
+  alignment/order, lock/hide and navigation/message/URL/toggle actions.
+- **Test-mode actions**: tap actions now navigate, show a snackbar, open a URL or toggle state instead
+  of a generic message.
+- **Visual refresh**: app-mark editor header, segmented mode switcher, layer-count badge, dotted canvas
+  grid, ambient radial glow, artboard label, floating zoom controls and a dashboard statistics row.
+- **Export**: on-device pictures are copied into `assets/images/` and Android Canvas previews draw
+  image nodes with cover/contain fit. Unsupported generated-code embedding is documented.
+- **Showcase template** demonstrates the new components and customiser.
+- **Verification**: 10 Android unit tests, `:app:lintDebug` (0 errors), signed `:app:assembleRelease`
+  (11,361,364 bytes, certificate SHA-256 `0F:4D:B8:EE…`), 78 TypeScript tests still passing.
+
+## 1.2.0 polish
 
 - **Android renderer**: corrected modifier order (alpha → blur → shadow → clip → background →
   glass), added the animated neon-blue device outline, fixed pointer-gesture ordering so drag/resize

@@ -6,19 +6,26 @@ for a server address.
 
 ## What the native app does
 
-- **Dashboard** — create projects from Blank, Starter, Login or Dashboard templates; search, filter,
-  favourite, archive, rename, duplicate, delete and import a Nova JSON project.
+- **Dashboard** — create projects from Blank, Starter, Showcase, Login or Dashboard templates; search,
+  filter, favourite, archive, rename, duplicate, delete and import a Nova JSON project.
 - **Native canvas** — drag, resize, 8 px grid snapping, centre guides, multi-select (long-press or the
-  Layers multi-select switch), layers reordering, lock/hide, undo/redo and 350 ms autosave.
+  Layers multi-select switch), layers reordering, lock/hide, undo/redo, 350 ms autosave, a dotted
+  workspace grid and floating zoom controls. Double-tap any layer to open the full customiser.
 - **Material 3 inspector** — position, size, fill, gradient, stroke, radius, opacity, blur,
   glassmorphism, outer shadow, neon glow, typography, alignment, component states, options, icons and
   navigation targets.
+- **Component customiser** — a four-tab bottom sheet for content, style, layout and actions. It supports
+  text, raster image picking (persisted URI permission), image fit, icon selection, option lists,
+  checked/value state, disabled/loading states, rotation, padding, letter spacing, all colours,
+  typography, effects, a one-tap glass preset, alignment/order/lock/hide and tap actions
+  (navigate, message, URL or notify).
 - **Device preview** — compact/standard/large phones, small/standard/large tablets, custom
   width/height/DPI, portrait/landscape and zoom. The animated neon-blue frame surrounds the active
   canvas.
 - **Test mode** — native Compose buttons, switches, checkboxes, radio buttons, sliders, text fields,
-  dropdowns and screen navigation. Editing handles disappear and the document is not mutated by test
-  interactions.
+  dropdowns, segmented controls, steppers, ratings, chips and screen navigation. Tap actions run
+  (navigate, snackbar message, external URL, notify), editing handles disappear and the document is
+  not mutated by test interactions.
 - **Code view** — generated JSON, standalone HTML/CSS and Jetpack Compose source, with copy and
   export.
 - **ZIP export** — a real archive containing:
@@ -30,7 +37,7 @@ for a server address.
   - `preview/phone/screen_NN_*.png` and `preview/tablet/screen_NN_*.png` for every screen,
     rendered from the document with Android Canvas, plus `preview/preview_manifest.json`
   - `NOVA_EXPORT_MANIFEST.json` with per-file sizes
-  - `assets/README.txt`
+  - `assets/images/` for every picture picked on-device, plus `assets/README.txt`
   Preview, asset and documentation inclusion can be turned off in the export dialog.
 
   The archive is written to the app cache and shared through the Android share sheet using a
@@ -75,6 +82,7 @@ apps/android/app/src/main/java/studio/nova/app/
 ├── editor/CanvasView.kt     scaled device frame, drag/resize, neon outline
 ├── editor/NodeView.kt       native component renderer and test interactions
 ├── editor/Panels.kt         components, layers, device and inspector sheets
+├── editor/CustomizeSheet.kt content/style/layout/action component customiser
 ├── editor/CodeSheet.kt      generated code view
 ├── export/CodeGenerator.kt  JSON, HTML and Compose generation
 ├── export/Exporter.kt       ZIP + PNG preview rendering + share

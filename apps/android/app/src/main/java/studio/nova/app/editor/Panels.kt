@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AssistChip
@@ -93,7 +94,8 @@ fun ComponentsSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var category by remember { mutableStateOf("All") }
     val filtered = Catalog.items.filter { spec ->
         (category == "All" || spec.category == category) &&
-            (query.isBlank() || spec.label.contains(query, ignoreCase = true) || spec.type.contains(query, ignoreCase = true))
+            (query.isBlank() || spec.label.contains(query, ignoreCase = true) ||
+                spec.type.contains(query, ignoreCase = true) || spec.description.contains(query, ignoreCase = true))
     }
 
     ModalBottomSheet(
@@ -183,10 +185,28 @@ private fun ComponentTile(spec: ComponentSpec, modifier: Modifier, onClick: () -
                 contentAlignment = Alignment.Center,
             ) {
                 ComponentPreview(spec)
+                if (spec.isNew) {
+                    Text(
+                        "NEW",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                            .background(NovaBlue, RoundedCornerShape(5.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             Text(spec.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(spec.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                spec.description.ifBlank { "${spec.category} building block" },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -306,6 +326,114 @@ private fun ComponentPreview(spec: ComponentSpec) {
                     Box(Modifier.width(18.dp).height(7.dp).background(blue.copy(0.4f), RoundedCornerShape(3.dp)))
                 }
             }
+        }
+        Types.LABEL -> Column(Modifier.width(78.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.width(46.dp).height(5.dp).clip(CircleShape).background(soft.copy(0.75f)))
+            Box(Modifier.width(66.dp).height(14.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, soft.copy(0.3f), RoundedCornerShape(4.dp)))
+        }
+        Types.CHIP -> Row(
+            Modifier.width(78.dp).height(28.dp).clip(CircleShape).background(blue.copy(0.18f))
+                .border(1.dp, blue.copy(0.4f), CircleShape).padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Check, contentDescription = null, tint = blue, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(4.dp))
+            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(blue.copy(0.75f)))
+        }
+        Types.FAB -> Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(blue),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(iconFor("add"), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Types.SEGMENTED -> Row(
+            Modifier.width(84.dp).height(28.dp).clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surface).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            repeat(3) { index ->
+                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(if (index == 0) blue.copy(0.75f) else soft.copy(0.1f)))
+            }
+        }
+        Types.STEPPER -> Row(Modifier.width(78.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Icon(iconFor("add"), contentDescription = null, tint = soft, modifier = Modifier.size(16.dp))
+            Text("1", color = soft, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Icon(iconFor("add"), contentDescription = null, tint = blue, modifier = Modifier.size(16.dp))
+        }
+        Types.RATING -> Row(Modifier.width(80.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(5) { index -> Icon(iconFor("star"), contentDescription = null, tint = if (index < 4) Color(0xFFFBBF24) else soft.copy(0.25f), modifier = Modifier.size(13.dp)) }
+        }
+        Types.UPLOAD -> Column(
+            Modifier.width(82.dp).height(48.dp).clip(RoundedCornerShape(9.dp))
+                .border(1.dp, blue.copy(0.4f), RoundedCornerShape(9.dp)).background(blue.copy(0.06f)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(iconFor("upload"), contentDescription = null, tint = blue, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.height(3.dp))
+            Box(Modifier.width(38.dp).height(3.dp).clip(CircleShape).background(soft.copy(0.4f)))
+        }
+        Types.OTP -> Row(Modifier.width(84.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            repeat(6) { index ->
+                Box(Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(4.dp)).background(if (index == 0) blue.copy(0.2f) else soft.copy(0.08f)).border(1.dp, if (index == 0) blue.copy(0.5f) else soft.copy(0.2f), RoundedCornerShape(4.dp)))
+            }
+        }
+        Types.BANNER -> Row(
+            Modifier.width(84.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(blue.copy(0.16f)).padding(horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(iconFor("banner"), contentDescription = null, tint = blue, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(blue.copy(0.6f)))
+        }
+        Types.SNACKBAR -> Row(
+            Modifier.width(84.dp).height(28.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF1F2937)).padding(horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(soft.copy(0.6f)))
+            Spacer(Modifier.width(6.dp))
+            Text("Undo", color = blue, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        }
+        Types.STAT -> Column(Modifier.width(82.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.width(44.dp).height(4.dp).clip(CircleShape).background(soft.copy(0.4f)))
+            Text("48.2k", color = soft, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("+12.4%", color = Color(0xFF34D399), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        }
+        Types.TABLE -> Column(Modifier.width(84.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(3) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(3) { column ->
+                        Box(Modifier.weight(if (column == 0) 1.4f else 1f).height(if (row == 0) 4.dp else 6.dp).clip(RoundedCornerShape(2.dp)).background(if (row == 0) soft.copy(0.5f) else blue.copy(0.2f)))
+                    }
+                }
+            }
+        }
+        Types.TIMELINE -> Column(Modifier.width(80.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(3) { index ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(if (index == 0) 8.dp else 6.dp).background(if (index == 0) blue else soft.copy(0.3f), CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(soft.copy(0.35f)))
+                }
+            }
+        }
+        Types.CODE -> Column(Modifier.width(84.dp).height(46.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF0B0E14)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(3) { index ->
+                Box(Modifier.fillMaxWidth(if (index == 2) 0.55f else 0.8f).height(3.dp).clip(CircleShape).background(if (index == 0) blue.copy(0.8f) else soft.copy(0.35f)))
+            }
+        }
+        Types.MEDIA -> Box(
+            Modifier.width(82.dp).height(48.dp).clip(RoundedCornerShape(9.dp))
+                .background(Brush.linearGradient(listOf(blue.copy(0.35f), Color(0xFF22D3EE).copy(0.15f)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(iconFor("play"), contentDescription = null, tint = Color.White.copy(0.85f), modifier = Modifier.size(22.dp))
+        }
+        Types.MAP -> Box(
+            Modifier.width(82.dp).height(48.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF10231F)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(iconFor("map"), contentDescription = null, tint = Color(0xFF6EE7B7), modifier = Modifier.size(22.dp))
         }
         else -> Box(
             Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(blue.copy(0.14f)),
@@ -545,6 +673,7 @@ fun InspectorSheet(
     node: NovaNode?,
     selectedCount: Int,
     onDismiss: () -> Unit,
+    onCustomize: () -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -574,7 +703,7 @@ fun InspectorSheet(
                     OutlinedButton(onClick = vm::deleteSelected) { Text("Delete") }
                 }
             } else if (node != null) {
-                NodeInspector(vm, project, node)
+                NodeInspector(vm, project, node, onCustomize)
             }
             Spacer(Modifier.height(40.dp))
         }
@@ -617,7 +746,12 @@ private fun ScreenInspector(vm: EditorViewModel, project: NovaProject) {
 }
 
 @Composable
-private fun NodeInspector(vm: EditorViewModel, project: NovaProject, node: NovaNode) {
+private fun NodeInspector(
+    vm: EditorViewModel,
+    project: NovaProject,
+    node: NovaNode,
+    onCustomize: () -> Unit,
+) {
     var name by remember(node.id) { mutableStateOf(node.name) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -630,6 +764,11 @@ private fun NodeInspector(vm: EditorViewModel, project: NovaProject, node: NovaN
         IconButton(onClick = vm::deleteSelected) {
             Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
         }
+    }
+    Button(onClick = onCustomize, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Customize component")
     }
     Spacer(Modifier.height(12.dp))
     OutlinedTextField(

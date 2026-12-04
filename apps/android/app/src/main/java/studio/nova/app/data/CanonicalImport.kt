@@ -79,8 +79,9 @@ object CanonicalImport {
         val stops = gradient?.array("stops").orEmpty()
         val fill = style?.string("fill") ?: "#111722"
         val type = mapType(obj.string("type") ?: "container")
-        val screenTarget = (obj.array("interactions").firstOrNull()?.jsonObject
-            ?.get("action") as? JsonObject)?.string("screenId")
+        val action = obj.array("interactions").firstOrNull()?.jsonObject
+            ?.get("action") as? JsonObject
+        val screenTarget = action?.string("screenId")
         return NovaNode(
             id = obj.string("id") ?: UUID.randomUUID().toString(),
             type = type,
@@ -96,6 +97,8 @@ object CanonicalImport {
             radius = radius(style?.get("radius")),
             opacity = effects?.float("opacity") ?: 1f,
             blur = effects?.float("blur") ?: 0f,
+            rotation = style?.float("rotation") ?: 0f,
+            padding = style?.float("padding") ?: 0f,
             shadow = style?.array("shadows")?.any { !(it.jsonObject.bool("inset") ?: false) } == true,
             glow = (effects?.string("outerGlow") ?: "transparent") != "transparent",
             glass = glass?.bool("enabled") == true,
@@ -103,8 +106,11 @@ object CanonicalImport {
             textColor = text?.string("color") ?: "#F2F6FF",
             fontSize = text?.float("fontSize") ?: 15f,
             fontWeight = text?.int("fontWeight") ?: 500,
+            letterSpacing = text?.float("letterSpacing") ?: 0f,
             textAlign = text?.string("align") ?: "center",
             icon = icon?.string("name") ?: "star",
+            imageUri = obj.string("image") ?: obj.string("src") ?: props?.string("src"),
+            imageFit = style?.string("objectFit") ?: "cover",
             checked = props?.bool("checked") ?: false,
             value = props?.float("value") ?: 0.6f,
             options = props?.get("items")?.let { element ->
@@ -114,12 +120,20 @@ object CanonicalImport {
             disabled = props?.bool("disabled") ?: false,
             loading = props?.bool("loading") ?: false,
             screenTarget = screenTarget,
+            actionType = when {
+                screenTarget != null -> "navigate"
+                action?.string("message") != null -> "message"
+                action?.string("url") != null -> "url"
+                else -> "none"
+            },
+            actionValue = action?.string("message") ?: action?.string("url") ?: "",
         )
     }
 
     private fun mapType(type: String): String = when (type) {
         "frame", "group" -> Types.CONTAINER
-        "chip", "fab" -> Types.BUTTON
+        "chip" -> Types.CHIP
+        "fab" -> Types.FAB
         "searchField" -> Types.SEARCH
         "datePicker" -> Types.DATE
         "timePicker" -> Types.TIME

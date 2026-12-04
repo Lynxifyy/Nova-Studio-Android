@@ -39,6 +39,7 @@ object Templates {
             nodes = when (template) {
                 "Login" -> login(device)
                 "Dashboard" -> dashboard(device)
+                "Showcase" -> showcase(device)
                 "Starter" -> starter(device)
                 else -> emptyList()
             },
@@ -48,6 +49,7 @@ object Templates {
             description = when (template) {
                 "Login" -> "Authentication flow"
                 "Dashboard" -> "Analytics dashboard"
+                "Showcase" -> "Component showcase"
                 "Starter" -> "Glassmorphism starter"
                 else -> "Blank canvas"
             },
@@ -176,6 +178,76 @@ object Templates {
                 type = Types.BUTTON, name = "Create account", x = 24f, y = 556f, w = width - 48f,
                 h = 54f, fill = "#111722", stroke = "#263248", strokeWidth = 1f, radius = 16f,
                 text = "Create an account", textColor = "#F2F6FF", fontSize = 15f,
+            ),
+        )
+    }
+
+    private fun showcase(device: DeviceSpec): List<NovaNode> {
+        val width = device.effectiveWidth
+        val half = (width - 60f) / 2f
+        return listOf(
+            NovaNode(
+                type = Types.CONTAINER, name = "Ambient glow", x = width - 210f, y = -110f,
+                w = 320f, h = 320f, fill = "#4C8DFF", stroke = null, radius = 160f,
+                blur = 80f, opacity = 0.18f,
+            ),
+            NovaNode(
+                type = Types.NAV_BAR, name = "Top app bar", x = 0f, y = 0f, w = width.toFloat(),
+                h = 64f, fill = "#0F1520", stroke = null, radius = 0f,
+                text = "Component lab", fontSize = 18f, fontWeight = 700, textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.TEXT, name = "Headline", x = 24f, y = 92f, w = width - 48f,
+                h = 42f, fill = "#00000000", stroke = null, radius = 0f,
+                text = "Every control, one canvas.", fontSize = 26f, fontWeight = 700,
+                textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.TEXT, name = "Subtitle", x = 24f, y = 136f, w = width - 48f,
+                h = 24f, fill = "#00000000", stroke = null, radius = 0f,
+                text = "Double-tap any component to customise text, pictures and actions.",
+                textColor = "#8A97AD", fontSize = 12f, textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.STAT, name = "Revenue metric", x = 24f, y = 182f, w = half,
+                h = 112f, fill = "#111722", stroke = "#263248", strokeWidth = 1f, radius = 18f,
+                text = "Monthly revenue", options = "$48.2k,+12.4%", textColor = "#8A97AD",
+                fontSize = 11f, textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.STAT, name = "Active users", x = 36f + half, y = 182f, w = half,
+                h = 112f, fill = "#111722", stroke = "#263248", strokeWidth = 1f, radius = 18f,
+                text = "Active users", options = "12,840,+8.1%", textColor = "#8A97AD",
+                fontSize = 11f, textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.BANNER, name = "Release banner", x = 24f, y = 312f, w = width - 48f,
+                h = 68f, fill = "#1E3A8A", stroke = "#3B82F6", strokeWidth = 1f, radius = 16f,
+                text = "Nova 1.3 is ready. New components and image support are live.",
+                textColor = "#DBEAFE", fontSize = 12f, textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.TABLE, name = "Project table", x = 24f, y = 398f, w = width - 48f,
+                h = 186f, fill = "#111722", stroke = "#263248", strokeWidth = 1f, radius = 18f,
+                options = "Project,Status,Updated;Aurora,Active,2m;Atlas,Draft,1h;Nova,Shipped,3d",
+                textColor = "#C7D2E5", fontSize = 10f, textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.TIMELINE, name = "Activity timeline", x = 24f, y = 600f,
+                w = width - 48f, h = 160f, fill = "#111722", stroke = "#263248",
+                strokeWidth = 1f, radius = 18f,
+                options = "Project created,Components added,Preview tested,Ready to export",
+                textColor = "#C7D2E5", fontSize = 12f, textAlign = "start",
+            ),
+            NovaNode(
+                type = Types.FAB, name = "Create", x = width - 80f, y = device.effectiveHeight - 148f,
+                w = 56f, h = 56f, fill = "#4C8DFF", stroke = null, radius = 18f,
+                icon = "add", textColor = "#FFFFFF", shadow = true, glow = true,
+            ),
+            NovaNode(
+                type = Types.BOTTOM_NAV, name = "Bottom navigation", x = 0f,
+                y = device.effectiveHeight - 72f, w = width.toFloat(), h = 72f,
+                fill = "#0F1520", stroke = null, radius = 0f,
             ),
         )
     }

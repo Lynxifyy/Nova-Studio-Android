@@ -1,6 +1,9 @@
 package studio.nova.app.export
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.Path
+import android.net.Uri
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -167,10 +170,37 @@ object Exporter {
                     - Compose source: generated for the active screen only
                     - Preview images: rendered from the canonical document at export time
                     - Unsupported: arbitrary user-authored Kotlin is not parsed back into the document.
+                    - Images: original files are copied into `assets/images/`; generated HTML/Compose
+                      output does not embed on-device content URIs.
                     """.trimIndent(),
                 )
             }
-            if (options.includeAssets) addText("assets/README.txt", "Place project assets here. The native app stores assets on-device.\n")
+            if (options.includeAssets) {
+                var assetIndex = 0
+                project.screens.forEach { screen ->
+                    screen.nodes.filter { !it.imageUri.isNullOrBlank() }.forEach { node ->
+                        runCatching {
+                            val uri = Uri.parse(node.imageUri)
+                            val type = context.contentResolver.getType(uri).orEmpty()
+                            val extension = when {
+                                type.contains("jpeg") -> "jpg"
+                                type.contains("webp") -> "webp"
+                                type.contains("gif") -> "gif"
+                                type.contains("svg") -> "svg"
+                                else -> "png"
+                            }
+                            val name = node.name.lowercase(Locale.US)
+                                .replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "image" }
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                assetIndex += 1
+                                add("assets/images/${name}_${assetIndex}.$extension", bytes)
+                            }
+                        }.onFailure { previewErrors += "asset ${node.name}: ${it.message ?: "could not read"}" }
+                    }
+                }
+                addText("assets/README.txt", "Original images used by the project are copied to assets/images/.\n")
+            }
 
             if (options.includePreviews) {
                 project.screens.forEachIndexed { index, screen ->
@@ -181,7 +211,7 @@ object Exporter {
                         "preview/tablet/$stem.png" to (800 to 1280),
                     )
                     targets.forEach { (path, size) ->
-                        runCatching { renderPreview(project, screen, size.first, size.second) }
+                        runCatching { renderPreview(project, screen, size.first, size.second, context) }
                             .onSuccess { add(path, it) }
                             .onFailure { previewErrors += "$path: ${it.message ?: "render failed"}" }
                     }
@@ -236,7 +266,7 @@ object Exporter {
         context.startActivity(Intent.createChooser(intent, "Export Nova Studio project"))
     }
 
-    fun renderPreview(project: NovaProject, screen: NovaScreen, width: Int, height: Int): ByteArray {
+    fun renderPreview(project: NovaProject, screen: NovaScreen, width: Int, height: Int, context: Context? = null): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -284,6 +314,46 @@ object Exporter {
                 node.radius * scaleY,
                 paint,
             )
+            if (context != null && !node.imageUri.isNullOrBlank() &&
+                (node.type == Types.IMAGE || node.type == Types.MEDIA || node.type == Types.AVATAR)
+            ) {
+                runCatching {
+                    context.contentResolver.openInputStream(Uri.parse(node.imageUri))?.use { stream ->
+                        val bitmap = BitmapFactory.decodeStream(stream)
+                        if (bitmap != null) {
+                            val save = canvas.save()
+                            val clip = Path().apply {
+                                addRoundRect(
+                                    RectF(left, top, right, bottom),
+                                    node.radius * scaleX,
+                                    node.radius * scaleY,
+                                    Path.Direction.CW,
+                                )
+                            }
+                            canvas.clipPath(clip)
+                            val dest = if (node.imageFit == "contain") {
+                                val ratio = minOf(
+                                    (right - left) / bitmap.width,
+                                    (bottom - top) / bitmap.height,
+                                )
+                                val w = bitmap.width * ratio
+                                val h = bitmap.height * ratio
+                                RectF(
+                                    left + (right - left - w) / 2f,
+                                    top + (bottom - top - h) / 2f,
+                                    left + (right - left + w) / 2f,
+                                    top + (bottom - top + h) / 2f,
+                                )
+                            } else {
+                                RectF(left, top, right, bottom)
+                            }
+                            canvas.drawBitmap(bitmap, null, dest, paint)
+                            canvas.restoreToCount(save)
+                            bitmap.recycle()
+                        }
+                    }
+                }
+            }
             if (!node.stroke.isNullOrBlank() && node.strokeWidth > 0) {
                 paint.shader = null
                 paint.style = Paint.Style.STROKE

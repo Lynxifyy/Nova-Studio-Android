@@ -33,9 +33,14 @@ product; each item is either declared in the UI, reported by an API, or absent.
   `apps/server` needs a host, database and OAuth credentials that are not present here.
 - **No on-device UI test run.** Compose compiles and the APK signs, but this environment has no KVM,
   emulator or device, so runtime behaviour is verified by build, unit tests and static inspection.
-- **Limited component parity.** The native renderer covers the component catalog with generic
-  Compose surfaces; some advanced web-only effects (multiple shadows, per-corner radii, blend modes,
-  animation timeline) are not yet editable in the Android inspector.
+- **Component parity has gaps.** The native renderer now covers the expanded catalog (including
+  label, chip, FAB, segmented control, stepper, rating, stat, table, timeline, banner, snackbar, code,
+  media, upload, OTP and map) and the customiser exposes content, style, layout and actions. Multiple
+  shadows, per-corner radii, blend modes and an animation timeline are still web-only; the Android
+  inspector exposes one shadow and a uniform corner radius.
+- **Pictures are raster only.** The Android picker accepts PNG/JPEG/WebP/GIF and persists read access.
+  SVG import is not parsed on-device, and generated HTML/Compose code does not embed content URIs;
+  original files are copied to `assets/images/` in the ZIP instead.
 - **Export previews are model renders.** The Android exporter draws previews with Android Canvas,
   not a screenshot of the Compose view. This is real rendering from the document but not a pixel
   capture of the editor.

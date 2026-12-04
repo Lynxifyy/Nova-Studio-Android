@@ -1,7 +1,11 @@
 package studio.nova.app.editor
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -27,9 +32,11 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Visibility
@@ -61,11 +68,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import studio.nova.app.R
 import studio.nova.app.ui.ExportDialog
 
 private enum class EditorPanel { COMPONENTS, LAYERS, INSPECTOR, CODE }
@@ -94,8 +106,12 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
     var renameProject by remember { mutableStateOf(false) }
     var renameScreen by remember { mutableStateOf(false) }
     var deleteScreen by remember { mutableStateOf(false) }
+    var customizeNodeId by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
-    BackHandler { onClose() }
+    BackHandler {
+        if (customizeNodeId != null) customizeNodeId = null else onClose()
+    }
 
     LaunchedEffect(message) {
         message?.let {
@@ -120,42 +136,52 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Column {
-                TopAppBar(
-                    navigationIcon = {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         IconButton(onClick = onClose) {
                             Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
                         }
-                    },
-                    title = {
-                        Column {
+                        Image(
+                            painter = painterResource(R.drawable.nova_mark),
+                            contentDescription = null,
+                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)),
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        Column(Modifier.weight(1f)) {
                             Text(
                                 current.name,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                saveState,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (saveState == "Saved") MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.primary,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .size(6.dp)
+                                        .background(
+                                            if (saveState == "Saved") MaterialTheme.colorScheme.onSurfaceVariant
+                                            else MaterialTheme.colorScheme.primary,
+                                            androidx.compose.foundation.shape.CircleShape,
+                                        ),
+                                )
+                                Spacer(Modifier.size(5.dp))
+                                Text(
+                                    saveState,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (saveState == "Saved") MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                    actions = {
                         IconButton(onClick = vm::undo, enabled = canUndo) {
                             Icon(Icons.Outlined.Undo, contentDescription = "Undo")
                         }
                         IconButton(onClick = vm::redo, enabled = canRedo) {
                             Icon(Icons.Outlined.Redo, contentDescription = "Redo")
-                        }
-                        IconButton(onClick = { showDevice = true }) {
-                            Icon(Icons.Outlined.Devices, contentDescription = "Device preview")
-                        }
-                        IconButton(onClick = { showExport = true }) {
-                            Icon(Icons.Outlined.FileDownload, contentDescription = "Export project")
                         }
                         Box {
                             IconButton(onClick = { showMenu = true }) {
@@ -189,21 +215,22 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
                                 )
                             }
                         }
-                    },
-                )
-                Surface(color = MaterialTheme.colorScheme.background) {
+                    }
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(selected = mode == EditorMode.DESIGN, onClick = { vm.setMode(EditorMode.DESIGN) }, label = { Text("Design") })
-                        FilterChip(selected = mode == EditorMode.PREVIEW, onClick = { vm.setMode(EditorMode.PREVIEW) }, label = { Text("Preview") })
-                        FilterChip(selected = mode == EditorMode.TEST, onClick = { vm.setMode(EditorMode.TEST) }, label = { Text("Test") })
-                        Spacer(Modifier.size(4.dp))
+                        ModeSwitcher(mode = mode, onMode = vm::setMode)
+                        IconButton(onClick = { showDevice = true }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Outlined.Devices, contentDescription = "Device preview", modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(onClick = { showExport = true }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Outlined.FileDownload, contentDescription = "Export project", modifier = Modifier.size(19.dp))
+                        }
                         Text(
                             "${current.device.effectiveWidth}×${current.device.effectiveHeight} · ${(zoom * 100).toInt()}%",
                             style = MaterialTheme.typography.labelSmall,
@@ -218,11 +245,17 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
                                 )
                             }
                         } else {
-                            Text(
-                                screen.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    "${screen.name} · ${screen.nodes.size} layers",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -291,11 +324,30 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
                 guideY = guideY,
                 testScreen = testScreen,
                 testSessionKey = testSessionKey,
-                onAction = { node -> vm.flash("${node.name} interacted") },
+                onAction = { node ->
+                    when {
+                        node.actionType == "message" ->
+                            vm.flash(node.actionValue.ifBlank { "${node.name} tapped" })
+                        node.actionType == "url" && node.actionValue.isNotBlank() ->
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(node.actionValue)))
+                            }.onFailure { vm.flash("Could not open that link") }
+                        node.actionType == "notify" -> vm.flash("${node.name} pressed")
+                        node.actionType == "navigate" && node.screenTarget.isNullOrBlank() ->
+                            vm.flash("Choose a target screen in Action settings")
+                        !node.screenTarget.isNullOrBlank() -> vm.setTestScreen(node.screenTarget!!)
+                        else -> vm.flash("${node.name} interacted")
+                    }
+                },
                 onZoom = vm::setZoom,
+                onCustomize = { customizeNodeId = it },
             )
             if (mode == EditorMode.DESIGN && selected.isNotEmpty()) {
-                SelectionToolbar(vm = vm, selectedCount = selected.size)
+                SelectionToolbar(
+                    vm = vm,
+                    selectedCount = selected.size,
+                    onCustomize = { selected.firstOrNull()?.let { customizeNodeId = it } },
+                )
             }
         }
     }
@@ -317,6 +369,7 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
             node = selectedNode,
             selectedCount = selected.size,
             onDismiss = { panel = null },
+            onCustomize = { selectedNode?.id?.let { customizeNodeId = it } },
         )
         EditorPanel.CODE -> CodeSheet(
             project = current,
@@ -382,7 +435,52 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
 
 
 @Composable
-private fun SelectionToolbar(vm: EditorViewModel, selectedCount: Int) {
+private fun ModeSwitcher(mode: EditorMode, onMode: (EditorMode) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
+    ) {
+        Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            listOf(
+                Triple(EditorMode.DESIGN, "Design", Icons.Outlined.Edit),
+                Triple(EditorMode.PREVIEW, "Preview", Icons.Outlined.Devices),
+                Triple(EditorMode.TEST, "Test", Icons.Outlined.PlayArrow),
+            ).forEach { (value, label, icon) ->
+                val selected = mode == value
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .clickable { onMode(value) }
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.size(5.dp))
+                    Text(
+                        label,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionToolbar(
+    vm: EditorViewModel,
+    selectedCount: Int,
+    onCustomize: () -> Unit,
+) {
     Surface(
         modifier = Modifier.padding(bottom = 18.dp),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
@@ -396,11 +494,14 @@ private fun SelectionToolbar(vm: EditorViewModel, selectedCount: Int) {
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                "$selectedCount selected",
+                if (selectedCount == 1) "Double-tap to customize" else "$selectedCount selected",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
+            IconButton(onClick = onCustomize) {
+                Icon(Icons.Outlined.TouchApp, contentDescription = "Customize")
+            }
             IconButton(onClick = vm::duplicateSelected) {
                 Icon(Icons.Outlined.ContentCopy, contentDescription = "Duplicate")
             }
