@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -60,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import studio.nova.app.BuildConfig
 import studio.nova.app.data.ProjectStore
@@ -96,6 +100,7 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
     val message by vm.message.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
@@ -106,13 +111,17 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()
-        if (text == null) {
-            vm.flash("Could not read that file")
-        } else if (vm.importProject(text)) {
-            onOpenProject()
+        scope.launch {
+            val text = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }
+            }.getOrNull()
+            if (text == null) {
+                vm.flash("Could not read that file")
+            } else {
+                vm.importProject(text) { ok -> if (ok) onOpenProject() }
+            }
         }
     }
 
@@ -141,13 +150,25 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Nova Studio", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "Native visual UI studio",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Brush.linearGradient(listOf(NovaBlue, NovaViolet))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column {
+                            Text("Nova Studio", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "Visual interface studio",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -178,6 +199,11 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            DashboardHero(
+                projectCount = projects.count { !it.archived },
+                onCreate = { showCreate = true },
+                onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            )
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -246,10 +272,15 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
         CreateProjectDialog(
             onDismiss = { showCreate = false },
             onCreate = { name, template, device ->
-                val project = vm.createProject(name, template, device)
-                vm.open(project.id)
-                showCreate = false
-                onOpenProject()
+                vm.createProject(name, template, device) { project ->
+                    if (project != null) {
+                        vm.open(project.id)
+                        showCreate = false
+                        onOpenProject()
+                    } else {
+                        vm.flash("Could not create project")
+                    }
+                }
             },
         )
     }
@@ -294,14 +325,74 @@ fun DashboardScreen(vm: EditorViewModel, onOpenProject: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     if (name.isNotBlank()) {
-                        store.load(target.id)?.let { store.save(it.copy(name = name.trim(), updatedAt = System.currentTimeMillis())) }
-                        vm.refreshProjects()
+                        vm.renameProject(target.id, name)
                     }
                     renameTarget = null
                 }) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun DashboardHero(projectCount: Int, onCreate: () -> Unit, onImport: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF14233D), Color(0xFF0E1626), Color(0xFF121A2A)),
+                ),
+            )
+            .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(26.dp)),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 10.dp, end = 10.dp)
+                .size(150.dp)
+                .background(Brush.radialGradient(listOf(NovaBlue.copy(0.3f), Color.Transparent)), CircleShape),
+        )
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(NovaBlue.copy(0.16f))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    Text("NOVA ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = NovaBlue, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("$projectCount projects on this device", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(0.55f))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Build interfaces\nthat feel alive.",
+                style = MaterialTheme.typography.displaySmall,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Design, preview on real devices, test interactions and export production code — all on-device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(0.62f),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onCreate, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("New project")
+                }
+                TextButton(onClick = onImport) {
+                    Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White.copy(0.8f))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import", color = Color.White.copy(0.8f))
+                }
+            }
+        }
     }
 }
 
@@ -440,13 +531,50 @@ private fun MiniPreview(project: NovaProject, modifier: Modifier) {
         val scale = minOf(size.width / screen.width, size.height / screen.height)
         val offsetX = (size.width - screen.width * scale) / 2f
         val offsetY = (size.height - screen.height * scale) / 2f
+        drawRect(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFF1C2E4F).copy(0.55f), Color.Transparent),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height * 0.8f),
+            ),
+            topLeft = Offset(offsetX, offsetY),
+            size = Size(screen.width * scale, screen.height * scale),
+        )
+        drawRoundRect(
+            color = Color.White.copy(0.18f),
+            topLeft = Offset(offsetX + 6f * scale, offsetY + 5f * scale),
+            size = Size(18f * scale, 2f * scale),
+            cornerRadius = CornerRadius(2f, 2f),
+        )
+        drawRoundRect(
+            color = Color.Black.copy(0.45f),
+            topLeft = Offset(offsetX + screen.width * scale / 2f - 9f * scale, offsetY + 3f * scale),
+            size = Size(18f * scale, 4f * scale),
+            cornerRadius = CornerRadius(4f, 4f),
+        )
         screen.nodes.filterNot { it.hidden }.forEach { node ->
-            drawRoundRect(
-                color = parseColor(node.fill, Color.Transparent),
-                topLeft = Offset(offsetX + node.x * scale, offsetY + node.y * scale),
-                size = Size(node.w * scale, node.h * scale),
-                cornerRadius = CornerRadius(node.radius * scale, node.radius * scale),
-            )
+            val color = parseColor(node.fill, Color.Transparent)
+            if (color.alpha > 0.01f) {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(offsetX + node.x * scale, offsetY + node.y * scale),
+                    size = Size(node.w * scale, node.h * scale),
+                    cornerRadius = CornerRadius(node.radius * scale, node.radius * scale),
+                )
+            }
+            if (node.type == "text" || node.type == "button" || node.type == "badge") {
+                val barColor = parseColor(node.textColor, Color.White).copy(alpha = 0.8f)
+                val barWidth = node.w * scale * if (node.type == "button") 0.5f else 0.72f
+                drawRoundRect(
+                    color = barColor,
+                    topLeft = Offset(
+                        offsetX + (node.x + node.w * 0.16f) * scale,
+                        offsetY + (node.y + node.h * 0.36f) * scale,
+                    ),
+                    size = Size(barWidth, maxOf(1.2f, node.fontSize * scale * 0.42f)),
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
+            }
         }
     }
 }
@@ -570,9 +698,9 @@ private fun SettingsSheet(
             Text("Nova Cloud", style = MaterialTheme.typography.titleMedium)
             Text(
                 if (cloudUrl.isBlank()) {
-                    "Local-first mode. Projects are stored on this device, with no server address to configure. Cloud sync activates in builds that ship a Nova Cloud endpoint."
+                    "Local-first mode. Projects are stored on this device. This build has no account sign-in or cloud sync; use the Nova web studio for live collaboration."
                 } else {
-                    "Connected to $cloudUrl. Projects sync through Nova Cloud when the network is available."
+                    "A Nova Cloud endpoint is configured at $cloudUrl. This Android build keeps projects in local SQLite storage; use the Nova web studio for live cloud collaboration and account sync."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

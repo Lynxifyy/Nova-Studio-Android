@@ -33,8 +33,8 @@ object Templates {
     fun create(name: String, template: String, device: DeviceSpec = DeviceSpec()): NovaProject {
         val screen = NovaScreen(
             name = "Home",
-            width = device.width,
-            height = device.height,
+            width = device.effectiveWidth,
+            height = device.effectiveHeight,
             background = "#080B11",
             nodes = when (template) {
                 "Login" -> login(device)
@@ -58,8 +58,16 @@ object Templates {
     }
 
     private fun starter(device: DeviceSpec): List<NovaNode> {
-        val width = device.width
+        val width = device.effectiveWidth
         return listOf(
+            NovaNode(
+                type = Types.CONTAINER, name = "Blue ambient glow", x = -70f, y = -80f, w = 300f, h = 300f,
+                fill = "#4C8DFF", stroke = null, radius = 150f, blur = 70f, opacity = 0.32f,
+            ),
+            NovaNode(
+                type = Types.CONTAINER, name = "Violet ambient glow", x = width - 190f, y = 90f, w = 260f, h = 260f,
+                fill = "#8B5CF6", stroke = null, radius = 130f, blur = 80f, opacity = 0.24f,
+            ),
             NovaNode(
                 type = Types.TEXT, name = "Eyebrow", x = 24f, y = 72f, w = 220f, h = 22f,
                 fill = "#00000000", stroke = null, radius = 0f, text = "NOVA STUDIO",
@@ -107,15 +115,19 @@ object Templates {
                 textAlign = "start",
             ),
             NovaNode(
-                type = Types.BOTTOM_NAV, name = "Bottom navigation", x = 0f, y = device.height - 72f,
+                type = Types.BOTTOM_NAV, name = "Bottom navigation", x = 0f, y = device.effectiveHeight - 72f,
                 w = width.toFloat(), h = 72f, fill = "#0F1520", stroke = null, radius = 0f,
             ),
         )
     }
 
     private fun login(device: DeviceSpec): List<NovaNode> {
-        val width = device.width
+        val width = device.effectiveWidth
         return listOf(
+            NovaNode(
+                type = Types.CONTAINER, name = "Login ambient glow", x = -80f, y = -120f, w = 360f, h = 360f,
+                fill = "#2F6BFF", stroke = null, radius = 180f, blur = 90f, opacity = 0.3f,
+            ),
             NovaNode(
                 type = Types.AVATAR, name = "Logo", x = 24f, y = 64f, w = 56f, h = 56f,
                 fill = "#312E81", stroke = "#4C8DFF", strokeWidth = 1f, radius = 28f,
@@ -169,8 +181,12 @@ object Templates {
     }
 
     private fun dashboard(device: DeviceSpec): List<NovaNode> {
-        val width = device.width
+        val width = device.effectiveWidth
         return listOf(
+            NovaNode(
+                type = Types.CONTAINER, name = "Dashboard glow", x = width - 180f, y = -120f, w = 300f, h = 300f,
+                fill = "#22D3EE", stroke = null, radius = 150f, blur = 90f, opacity = 0.16f,
+            ),
             NovaNode(
                 type = Types.NAV_BAR, name = "Top bar", x = 0f, y = 0f, w = width.toFloat(), h = 64f,
                 fill = "#0F1520", stroke = null, radius = 0f, text = "Nova Studio",
@@ -204,7 +220,7 @@ object Templates {
             ),
             NovaNode(
                 type = Types.BOTTOM_NAV, name = "Bottom navigation", x = 0f,
-                y = device.height - 72f, w = width.toFloat(), h = 72f, fill = "#0F1520",
+                y = device.effectiveHeight - 72f, w = width.toFloat(), h = 72f, fill = "#0F1520",
                 stroke = null, radius = 0f,
             ),
         )

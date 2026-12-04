@@ -1,4 +1,4 @@
-export const NOVA_CORE_VERSION = '1.0.0';
+export const NOVA_CORE_VERSION = '1.2.0';
 
 export * from './types.js';
 export * from './ids.js';

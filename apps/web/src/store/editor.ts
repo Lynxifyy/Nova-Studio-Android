@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  ADAPTERS, applyDrafts, applyRemote, buildDuplicate, buildGroup, buildReorder, buildUngroup, computeLayout,
+  ADAPTERS, applyDraft, applyDrafts, applyRemote, buildDuplicate, buildGroup, buildReorder, buildUngroup, computeLayout,
   createComponentNode, createDocState, createScreen, draftAddNode, draftDeleteNode, draftMoveNode,
   draftReplaceDoc, draftSet, draftSetDoc, draftSetScreen, findNode, findNodeLocation, flattenNodes,
   getActiveScreen, HistoryStack, newId, newSiteId, normalizeDocument,
@@ -215,7 +215,7 @@ export const useEditor = create<EditorState>((set, get) => {
       pendingCount: pendingOps.length,
     });
     scheduleBackup();
-    if (sent) set({ saveState: 'saved', lastSavedAt: new Date().toISOString() });
+    if (sent) set({ saveState: 'saving' });
     else scheduleSave();
   };
 
@@ -316,13 +316,16 @@ export const useEditor = create<EditorState>((set, get) => {
               const incoming = normalizeDocument(message.doc);
               const incomingState = createDocState(incoming, getSiteId(), message.clocks ?? {}, message.lamport ?? 0);
               if (pendingOps.length) {
-                for (const op of pendingOps) applyRemote(incomingState, op);
-                collab.sendOps(pendingOps);
+                const rebased = pendingOps.map((op) => {
+                  const { clock: _clock, ...draft } = op;
+                  return applyDraft(incomingState, draft as OpDraft).op;
+                });
+                collab.sendOps(rebased);
                 pendingOps = [];
               }
               set({
                 state: incomingState,
-                doc: incomingState.doc,
+                doc: { ...incomingState.doc },
                 rev: message.rev ?? current.rev,
                 role: message.role ?? current.role,
                 presence: message.presence ?? [],
@@ -335,7 +338,7 @@ export const useEditor = create<EditorState>((set, get) => {
               if (!current.state) return;
               for (const op of message.ops as Op[]) applyRemote(current.state, op);
               set({
-                doc: current.state.doc,
+                doc: { ...current.state.doc },
                 version: current.version + 1,
                 rev: message.rev ?? current.rev,
               });
@@ -367,9 +370,18 @@ export const useEditor = create<EditorState>((set, get) => {
                 set({ comments: get().comments.filter((c) => c.id !== message.commentId) });
               }
             },
+            onAck(message) {
+              const current = get();
+              set({
+                saveState: pendingOps.length ? 'saving' : 'saved',
+                rev: typeof message.rev === 'number' ? message.rev : current.rev,
+                lastSavedAt: new Date().toISOString(),
+                pendingCount: pendingOps.length,
+              });
+              if (current.projectId && !pendingOps.length) clearBackup(current.projectId);
+            },
             onStatus(status, detail) {
               set({ collabStatus: status, collabDetail: detail ?? null });
-              if (status === 'online') void get().saveNow();
             },
           });
         }

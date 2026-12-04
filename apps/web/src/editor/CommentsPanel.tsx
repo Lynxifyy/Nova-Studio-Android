@@ -84,7 +84,7 @@ export function CommentsPanel() {
               {attached ? 'Attached' : 'Unattached'}
             </button>
           </div>
-          <TextArea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Leave feedback for your team…" style={{ minHeight: 64 }} />
+          <TextArea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Leave feedback… use @username to mention a collaborator" style={{ minHeight: 64 }} />
           <div className="row">
             <span className="spacer" />
             <Button size="sm" variant="primary" icon="plus" onClick={() => void submit()} disabled={!body.trim()}>Comment</Button>
@@ -128,7 +128,7 @@ export function CommentsPanel() {
             ))}
             {replyTo === root.id ? (
               <div className="col" style={{ gap: 6, marginLeft: 12 }}>
-                <TextArea value={replyBody} onChange={(event) => setReplyBody(event.target.value)} placeholder="Reply…" style={{ minHeight: 48 }} />
+                <TextArea value={replyBody} onChange={(event) => setReplyBody(event.target.value)} placeholder="Reply… use @username to mention" style={{ minHeight: 48 }} />
                 <div className="row"><span className="spacer" /><Button size="sm" variant="tonal" onClick={() => void submitReply(root.id)}>Send reply</Button></div>
               </div>
             ) : null}

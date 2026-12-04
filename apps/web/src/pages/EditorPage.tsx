@@ -69,6 +69,15 @@ export default function EditorPage() {
   }, [projectId]);
 
   useEffect(() => {
+    const onNotification = (event: Event) => {
+      const detail = (event as CustomEvent<{ title?: string }>).detail;
+      toast.push(detail?.title ?? 'New project notification', 'info');
+    };
+    window.addEventListener('nova:notification', onNotification);
+    return () => window.removeEventListener('nova:notification', onNotification);
+  }, [toast]);
+
+  useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));

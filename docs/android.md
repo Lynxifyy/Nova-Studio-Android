@@ -22,12 +22,16 @@ for a server address.
 - **Code view** — generated JSON, standalone HTML/CSS and Jetpack Compose source, with copy and
   export.
 - **ZIP export** — a real archive containing:
-  - `project/project.json` and `project/project_metadata.json`
+  - `project/project.json`, `project/ui_document.json`, `design_tokens.json`,
+    `component_registry.json` and `project_metadata.json`
   - `code/screen.html` and `code/HomeScreen.kt`
-  - `documentation/README.md`
-  - `preview/phone.png` and `preview/tablet.png`, rendered from the document with Android Canvas
-  - `NOVA_EXPORT_MANIFEST.json`
+  - `documentation/README.md`, `project_overview.md`, `component_reference.md`,
+    `export_information.md`
+  - `preview/phone/screen_NN_*.png` and `preview/tablet/screen_NN_*.png` for every screen,
+    rendered from the document with Android Canvas, plus `preview/preview_manifest.json`
+  - `NOVA_EXPORT_MANIFEST.json` with per-file sizes
   - `assets/README.txt`
+  Preview, asset and documentation inclusion can be turned off in the export dialog.
 
   The archive is written to the app cache and shared through the Android share sheet using a
   `FileProvider`.
@@ -48,9 +52,11 @@ novaCloudUrl=https://your-nova-cloud.example
 ```
 
 It is exposed as `BuildConfig.NOVA_CLOUD_URL` and shown in Settings. When it is blank, the app reports
-**local-first mode** and works fully offline. The repository's `apps/server` is the reference Nova
-Cloud backend; deploying it is an infrastructure step that requires a host, database and OAuth
-credentials. This build does not ship a public managed endpoint, and it does not pretend to.
+**local-first mode** and works fully offline. This build does **not** implement account sign-in,
+project upload or cloud sync; the property is a configuration seam for a future client. The
+repository's `apps/server` is the reference Nova Cloud backend, but deploying it is an infrastructure
+step that requires a host, database and OAuth credentials. This build does not ship a public managed
+endpoint, and Settings says so rather than pretending to sync.
 
 ## Architecture
 

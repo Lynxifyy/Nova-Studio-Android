@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import studio.nova.app.BuildConfig
 import studio.nova.app.data.ProjectStore
@@ -31,8 +34,9 @@ enum class EditorMode { DESIGN, PREVIEW, TEST }
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
     private val store = ProjectStore(application)
     private val prefs = application.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE)
+    private val ioMutex = Mutex()
 
-    private val _projects = MutableStateFlow(store.summaries())
+    private val _projects = MutableStateFlow<List<ProjectSummary>>(emptyList())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
 
     private val _project = MutableStateFlow<NovaProject?>(null)
@@ -68,6 +72,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val _testScreenId = MutableStateFlow<String?>(null)
     val testScreenId: StateFlow<String?> = _testScreenId.asStateFlow()
 
+    private val _testSessionKey = MutableStateFlow(0)
+    val testSessionKey: StateFlow<Int> = _testSessionKey.asStateFlow()
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -76,25 +83,53 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val undoStack = ArrayDeque<NovaProject>()
     private val redoStack = ArrayDeque<NovaProject>()
     private var gestureBefore: NovaProject? = null
+    private var gestureStart: NovaProject? = null
+    private var gesturePrimaryId: String? = null
+    private var gestureDx = 0f
+    private var gestureDy = 0f
+    private var gestureResizeDx = 0f
+    private var gestureResizeDy = 0f
     private var saveJob: Job? = null
+    private var openJob: Job? = null
+    private var pendingOpenId: String? = null
 
-    fun createProject(name: String, template: String, device: DeviceSpec): NovaProject {
-        val project = store.create(name, template, device)
+    init {
         refreshProjects()
-        return project
+    }
+
+    fun createProject(name: String, template: String, device: DeviceSpec, onCreated: (NovaProject?) -> Unit = {}) {
+        viewModelScope.launch {
+            val project = runCatching { withContext(Dispatchers.IO) { store.create(name, template, device) } }.getOrNull()
+            refreshProjects()
+            onCreated(project)
+        }
     }
 
     fun open(id: String) {
-        _project.value = store.load(id)
-        _selected.value = emptySet()
-        undoStack.clear()
-        redoStack.clear()
-        gestureBefore = null
-        _zoom.value = 1f
-        _mode.value = EditorMode.DESIGN
-        _testScreenId.value = null
-        _saveState.value = "Saved"
-        updateHistoryFlags()
+        pendingOpenId = id
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
+            val previous = _project.value
+            saveJob?.cancel()
+            if (previous != null && previous.id != id) persist(previous)
+            val loaded = withContext(Dispatchers.IO) { store.load(id) }
+            if (pendingOpenId != id) return@launch
+            if (loaded == null) {
+                flash("Could not open that project")
+                return@launch
+            }
+            _project.value = loaded
+            _selected.value = emptySet()
+            undoStack.clear()
+            redoStack.clear()
+            gestureBefore = null
+            gestureStart = null
+            _zoom.value = 1f
+            _mode.value = EditorMode.DESIGN
+            _testScreenId.value = null
+            _saveState.value = "Saved"
+            updateHistoryFlags()
+        }
     }
 
     fun close() {
@@ -105,46 +140,69 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshProjects() {
-        _projects.value = store.summaries()
+        viewModelScope.launch {
+            _projects.value = withContext(Dispatchers.IO) { store.summaries() }
+        }
     }
 
     fun deleteProject(id: String) {
-        store.delete(id)
-        refreshProjects()
-        if (_project.value?.id == id) _project.value = null
-        flash("Project deleted")
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.delete(id) }
+            if (_project.value?.id == id) _project.value = null
+            refreshProjects()
+            flash("Project deleted")
+        }
     }
 
     fun duplicateProject(id: String) {
-        store.duplicate(id) ?: run {
-            flash("Could not duplicate project")
-            return
+        viewModelScope.launch {
+            val copy = withContext(Dispatchers.IO) { store.duplicate(id) }
+            refreshProjects()
+            flash(if (copy != null) "Project duplicated" else "Could not duplicate project")
         }
-        refreshProjects()
-        flash("Project duplicated")
     }
 
     fun toggleFavorite(id: String) {
-        val project = store.load(id) ?: return
-        store.save(project.copy(favorite = !project.favorite, updatedAt = System.currentTimeMillis()))
-        refreshProjects()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val project = store.load(id) ?: return@withContext
+                store.save(project.copy(favorite = !project.favorite, updatedAt = System.currentTimeMillis()))
+            }
+            refreshProjects()
+        }
     }
 
     fun toggleArchive(id: String) {
-        val project = store.load(id) ?: return
-        store.save(project.copy(archived = !project.archived, updatedAt = System.currentTimeMillis()))
-        refreshProjects()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val project = store.load(id) ?: return@withContext
+                store.save(project.copy(archived = !project.archived, updatedAt = System.currentTimeMillis()))
+            }
+            refreshProjects()
+        }
     }
 
-    fun importProject(text: String): Boolean {
-        return runCatching {
-            val imported = store.importJson(text)
+    fun renameProject(id: String, name: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val project = store.load(id) ?: return@withContext
+                store.save(project.copy(name = name.trim().ifBlank { "Untitled project" }, updatedAt = System.currentTimeMillis()))
+            }
+            refreshProjects()
+        }
+    }
+
+    fun importProject(text: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val imported = runCatching { withContext(Dispatchers.IO) { store.importJson(text) } }.getOrNull()
+            if (imported == null) {
+                flash("Import failed: invalid Nova document")
+                onDone(false)
+                return@launch
+            }
             refreshProjects()
             open(imported.id)
-            true
-        }.getOrElse {
-            flash("Import failed: ${it.message ?: "invalid document"}")
-            false
+            onDone(true)
         }
     }
 
@@ -164,6 +222,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun restartTest() {
         _testScreenId.value = _project.value?.activeScreen()?.id
+        _testSessionKey.value += 1
     }
 
     fun setTestScreen(screenId: String) {
@@ -316,13 +375,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         mutate { it.copy(description = description) }
     }
 
-    fun beginGesture() {
+    fun beginGesture(primaryId: String? = null) {
+        if (primaryId != null && primaryId !in _selected.value) {
+            _selected.value = setOf(primaryId)
+        }
         gestureBefore = _project.value
+        gestureStart = _project.value
+        gesturePrimaryId = primaryId
+        gestureDx = 0f
+        gestureDy = 0f
+        gestureResizeDx = 0f
+        gestureResizeDy = 0f
     }
 
     fun endGesture() {
         val before = gestureBefore
         gestureBefore = null
+        gestureStart = null
+        gesturePrimaryId = null
+        gestureDx = 0f
+        gestureDy = 0f
+        gestureResizeDx = 0f
+        gestureResizeDy = 0f
         _guideX.value = null
         _guideY.value = null
         val current = _project.value
@@ -335,57 +409,84 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun moveNodeBy(id: String, dx: Float, dy: Float) {
-        val project = _project.value ?: return
-        val screen = project.activeScreen()
-        val node = screen.nodes.firstOrNull { it.id == id } ?: return
-        if (node.locked) return
-        var x = node.x + dx
-        var y = node.y + dy
-        val centerX = x + node.w / 2f
-        val centerY = y + node.h / 2f
-        if (abs(centerX - screen.width / 2f) < 7f) {
-            x = screen.width / 2f - node.w / 2f
-            _guideX.value = screen.width / 2f
+        val start = gestureStart ?: _project.value ?: return
+        val current = _project.value ?: return
+        val startScreen = start.activeScreen()
+        val primary = startScreen.nodes.firstOrNull { it.id == id } ?: return
+        if (primary.locked) return
+        gestureDx += dx
+        gestureDy += dy
+
+        var x = primary.x + gestureDx
+        var y = primary.y + gestureDy
+        val centerX = x + primary.w / 2f
+        val centerY = y + primary.h / 2f
+        if (abs(centerX - startScreen.width / 2f) < 7f) {
+            x = startScreen.width / 2f - primary.w / 2f
+            _guideX.value = startScreen.width / 2f
         } else {
             _guideX.value = null
             x = (x / 8f).roundToInt() * 8f
         }
-        if (abs(centerY - screen.height / 2f) < 7f) {
-            y = screen.height / 2f - node.h / 2f
-            _guideY.value = screen.height / 2f
+        if (abs(centerY - startScreen.height / 2f) < 7f) {
+            y = startScreen.height / 2f - primary.h / 2f
+            _guideY.value = startScreen.height / 2f
         } else {
             _guideY.value = null
             y = (y / 8f).roundToInt() * 8f
         }
-        x = x.coerceIn(-node.w + 16f, screen.width - 16f)
-        y = y.coerceIn(-node.h + 16f, screen.height - 16f)
-        val updated = node.copy(x = x, y = y)
-        _project.value = project.withScreen(
-            screen.copy(nodes = screen.nodes.map { if (it.id == id) updated else it }),
-        )
-        scheduleSave()
+
+        val appliedDx = x - primary.x
+        val appliedDy = y - primary.y
+        val ids = if (id in _selected.value) _selected.value else setOf(id)
+        val screen = current.activeScreen()
+        val nodes = screen.nodes.map { node ->
+            if (node.id !in ids) node
+            else {
+                val from = startScreen.nodes.firstOrNull { it.id == node.id } ?: node
+                node.copy(
+                    x = (from.x + appliedDx).coerceIn(-from.w + 16f, screen.width - 16f),
+                    y = (from.y + appliedDy).coerceIn(-from.h + 16f, screen.height - 16f),
+                )
+            }
+        }
+        _project.value = current.withScreen(screen.copy(nodes = nodes))
     }
 
-    fun resizeNodeBy(id: String, dw: Float, dh: Float) {
-        val project = _project.value ?: return
-        val screen = project.activeScreen()
-        val node = screen.nodes.firstOrNull { it.id == id } ?: return
+    fun resizeNodeBy(
+        id: String,
+        dx: Float,
+        dy: Float,
+        fromLeft: Boolean = false,
+        fromTop: Boolean = false,
+    ) {
+        val start = gestureStart ?: _project.value ?: return
+        val current = _project.value ?: return
+        val startScreen = start.activeScreen()
+        val node = startScreen.nodes.firstOrNull { it.id == id } ?: return
         if (node.locked) return
-        val w = ((node.w + dw) / 4f).roundToInt() * 4f
-        val h = ((node.h + dh) / 4f).roundToInt() * 4f
-        val updated = node.copy(w = w.coerceIn(16f, screen.width * 2f), h = h.coerceIn(8f, screen.height * 2f))
-        _project.value = project.withScreen(
+        gestureResizeDx += dx
+        gestureResizeDy += dy
+
+        var w = if (fromLeft) node.w - gestureResizeDx else node.w + gestureResizeDx
+        var h = if (fromTop) node.h - gestureResizeDy else node.h + gestureResizeDy
+        w = ((w / 4f).roundToInt() * 4f).coerceIn(16f, startScreen.width * 2f)
+        h = ((h / 4f).roundToInt() * 4f).coerceIn(8f, startScreen.height * 2f)
+        val x = if (fromLeft) node.x + (node.w - w) else node.x
+        val y = if (fromTop) node.y + (node.h - h) else node.y
+        val updated = node.copy(x = x, y = y, w = w, h = h)
+        val screen = current.activeScreen()
+        _project.value = current.withScreen(
             screen.copy(nodes = screen.nodes.map { if (it.id == id) updated else it }),
         )
-        scheduleSave()
     }
 
     fun addScreen() {
         mutate { project ->
             val screen = NovaScreen(
                 name = "Screen ${project.screens.size + 1}",
-                width = project.device.width,
-                height = project.device.height,
+                width = project.device.effectiveWidth,
+                height = project.device.effectiveHeight,
             )
             project.copy(screens = project.screens + screen, activeScreenId = screen.id)
         }
@@ -451,8 +552,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun applyDevice(spec: DeviceSpec) {
         mutate { project ->
-            val screen = project.activeScreen().copy(width = spec.effectiveWidth, height = spec.effectiveHeight)
-            project.copy(device = spec).withScreen(screen)
+            project.copy(
+                device = spec,
+                screens = project.screens.map {
+                    it.copy(width = spec.effectiveWidth, height = spec.effectiveHeight)
+                },
+            )
         }
     }
 
@@ -480,10 +585,27 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         saveJob?.cancel()
         val project = _project.value ?: return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { store.save(project) }
+            persist(project)
             _projects.value = withContext(Dispatchers.IO) { store.summaries() }
             _saveState.value = "Saved"
         }
+    }
+
+    private suspend fun persist(project: NovaProject) {
+        ioMutex.withLock { withContext(Dispatchers.IO) { store.save(project) } }
+    }
+
+    override fun onCleared() {
+        saveJob?.cancel()
+        openJob?.cancel()
+        val active = _project.value
+        if (active != null) {
+            runBlocking {
+                runCatching { persist(active) }
+            }
+        }
+        store.close()
+        super.onCleared()
     }
 
     fun consumeMessage() {
@@ -517,10 +639,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private fun scheduleSave() {
         _saveState.value = "Saving…"
         saveJob?.cancel()
+        val target = _project.value ?: return
         saveJob = viewModelScope.launch {
             delay(350)
-            val project = _project.value ?: return@launch
-            withContext(Dispatchers.IO) { store.save(project) }
+            if (_project.value?.id != target.id) return@launch
+            persist(target)
             _projects.value = withContext(Dispatchers.IO) { store.summaries() }
             _saveState.value = "Saved"
         }

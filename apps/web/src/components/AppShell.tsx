@@ -22,6 +22,7 @@ export function NotificationsMenu() {
   const notifications = useDashboard((state) => state.notifications);
   const markRead = useDashboard((state) => state.markNotificationsRead);
   const refresh = useDashboard((state) => state.refresh);
+  const refreshNotifications = useDashboard((state) => state.refreshNotifications);
   const navigate = useNavigate();
   const unread = notifications.filter((n) => !n.read).length;
 
@@ -117,8 +118,19 @@ export function AppShell({ children, active }: { children: React.ReactNode; acti
   const shortcutsOpen = useUi((state) => state.shortcutsOpen);
   const setShortcutsOpen = useUi((state) => state.setShortcutsOpen);
   const refresh = useDashboard((state) => state.refresh);
+  const refreshNotifications = useDashboard((state) => state.refreshNotifications);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const poll = window.setInterval(() => { void refreshNotifications(); }, 30_000);
+    const onFocus = () => { void refreshNotifications(); };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [refreshNotifications]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {

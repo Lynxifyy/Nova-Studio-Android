@@ -71,10 +71,22 @@ export class CollabHub {
   private onConnection(ws: WebSocket): void {
     let joined: { projectId: string; userId: string } | null = null;
     const alive = { value: true };
+    let windowStart = Date.now();
+    let messages = 0;
     (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
     ws.on('pong', () => { (ws as WebSocket & { isAlive?: boolean }).isAlive = true; });
 
     ws.on('message', (raw) => {
+      const now = Date.now();
+      if (now - windowStart > 10_000) {
+        windowStart = now;
+        messages = 0;
+      }
+      messages += 1;
+      if (messages > 240) {
+        ws.close(1008, 'Rate limit exceeded');
+        return;
+      }
       let message: Record<string, unknown>;
       try {
         message = JSON.parse(String(raw));
@@ -316,14 +328,14 @@ export class CollabHub {
     return this.rooms.get(projectId)?.state.doc ?? null;
   }
 
-  replaceDoc(projectId: string, doc: NovaDocument, rev: number): void {
+  replaceDoc(projectId: string, doc: NovaDocument, rev: number, clocks: Record<string, { l: number; s: string }> = {}, lamport = 0): void {
     const room = this.room(projectId);
     room.state.doc = normalizeDocument(doc);
-    room.state.clocks = {};
-    room.state.lamport = Math.max(room.state.lamport, 0);
+    room.state.clocks = clocks;
+    room.state.lamport = Math.max(room.state.lamport, lamport);
     room.rev = Math.max(room.rev + 1, rev);
     this.markDirty(room);
-    this.broadcast(projectId, { type: 'snapshot', doc: room.state.doc, rev: room.rev });
+    this.broadcast(projectId, { type: 'snapshot', doc: room.state.doc, clocks: room.state.clocks, lamport: room.state.lamport, rev: room.rev });
   }
 
   snapshot(projectId: string): { doc: unknown; clocks: unknown; lamport: number; rev: number } | null {
@@ -332,12 +344,14 @@ export class CollabHub {
     return { doc: room.state.doc, clocks: room.state.clocks, lamport: room.state.lamport, rev: room.rev };
   }
 
-  applyExternalOps(projectId: string, ops: Op[]): number {
+  applyExternalOps(projectId: string, ops: unknown[]): number {
     const room = this.room(projectId);
-    for (const op of ops) applyRemote(room.state, op);
+    const accepted = ops.filter(isValidOp);
+    if (!accepted.length) return room.rev;
+    for (const op of accepted) applyRemote(room.state, op);
     room.rev += 1;
     this.markDirty(room);
-    this.broadcast(projectId, { type: 'ops', ops, rev: room.rev, by: 'server' });
+    this.broadcast(projectId, { type: 'ops', ops: accepted, rev: room.rev, by: 'server' });
     return room.rev;
   }
 
@@ -357,6 +371,59 @@ function isValidOp(op: unknown): op is Op {
   if (!kinds.has(String(candidate.k))) return false;
   if (typeof candidate.clock !== 'object' || candidate.clock === null) return false;
   const clock = candidate.clock as Record<string, unknown>;
-  if (typeof clock.l !== 'number' || typeof clock.s !== 'string') return false;
-  return JSON.stringify(candidate).length < 512 * 1024;
+  if (typeof clock.l !== 'number' || !Number.isFinite(clock.l) || clock.l < 0) return false;
+  if (typeof clock.s !== 'string' || clock.s.length > 128) return false;
+  if (JSON.stringify(candidate).length >= 512 * 1024) return false;
+
+  const id = candidate.id;
+  const safeId = typeof id === 'string' && id.length > 0 && id.length <= 160;
+  const safePath = (value: unknown): boolean => {
+    if (typeof value !== 'string' || value.length === 0 || value.length > 240) return false;
+    if (!/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/.test(value)) return false;
+    return !value.split('.').some((part) => ['__proto__', 'prototype', 'constructor'].includes(part));
+  };
+  const safeParent = candidate.parentId === null || (typeof candidate.parentId === 'string' && candidate.parentId.length <= 160);
+  const safeOrder = typeof candidate.order === 'string' && candidate.order.length > 0 && candidate.order.length <= 240;
+  const objectWithId = (value: unknown): boolean => Boolean(value) && typeof value === 'object' && typeof (value as Record<string, unknown>).id === 'string';
+  const validTree = (value: unknown, depth = 0, count = { n: 0 }): boolean => {
+    if (depth > 40 || !objectWithId(value)) return false;
+    count.n += 1;
+    if (count.n > 5000) return false;
+    const node = value as Record<string, unknown>;
+    if (typeof node.type !== 'string') return false;
+    if (node.children === undefined) return true;
+    if (!Array.isArray(node.children)) return false;
+    return node.children.every((child) => validTree(child, depth + 1, count));
+  };
+
+  switch (candidate.k) {
+    case 'node.add':
+      return safeId && typeof candidate.screenId === 'string' && safeParent && validTree(candidate.node) && (candidate.node as Record<string, unknown>).id === id;
+    case 'node.del':
+      return safeId;
+    case 'node.move':
+      return safeId && typeof candidate.screenId === 'string' && safeParent && safeOrder;
+    case 'node.set':
+      return safeId && safePath(candidate.path);
+    case 'screen.add': {
+      const screen = candidate.screen as Record<string, unknown> | undefined;
+      return objectWithId(screen) && Array.isArray(screen!.nodes) && (screen!.nodes as unknown[]).length <= 5000 && (screen!.nodes as unknown[]).every((node) => validTree(node));
+    }
+    case 'screen.del':
+      return safeId;
+    case 'screen.set':
+      return safeId && safePath(candidate.path);
+    case 'doc.set':
+      return safePath(candidate.path);
+    case 'asset.add':
+      return objectWithId(candidate.asset);
+    case 'asset.del':
+      return safeId;
+    case 'component.add':
+      return objectWithId(candidate.component);
+    case 'component.del':
+      return safeId;
+    default:
+      return false;
+  }
 }

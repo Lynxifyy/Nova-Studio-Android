@@ -47,6 +47,7 @@ $nodes
         val name = project.name.replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "Nova" }
             .replaceFirstChar { it.uppercase() }
         val nodes = screen.nodes.filterNot { it.hidden }.joinToString("\n") { node -> composeNode(node) }
+        val background = backgroundExpr(screen.background)
         return """
 package com.nova.generated
 
@@ -75,7 +76,7 @@ fun ${name}Screen() {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF${screen.background.trimStart('#')}))
+            .background($background)
     ) {
 $nodes
     }
@@ -125,17 +126,60 @@ $nodes
 
     private fun composeNode(node: NovaNode): String {
         val shape = "RoundedCornerShape(${node.radius.toInt()}.dp)"
-        val background = if (node.gradientEnd != null) {
-            "Brush.linearGradient(listOf(Color(0xFF${node.fill.trimStart('#')}), Color(0xFF${node.gradientEnd.trimStart('#')})))"
-        } else {
-            "SolidColor(Color(0xFF${node.fill.trimStart('#')}))"
-        }
-        val modifier = "Modifier.offset(${node.x.toInt()}.dp, ${node.y.toInt()}.dp).size(${node.w.toInt()}.dp, ${node.h.toInt()}.dp).clip($shape).background($background)"
+        val modifier = "Modifier.offset(${node.x.toInt()}.dp, ${node.y.toInt()}.dp).size(${node.w.toInt()}.dp, ${node.h.toInt()}.dp).clip($shape).background(${brushExpr(node.fill, node.gradientEnd)})"
         return when (node.type) {
-            Types.TEXT -> """        Text("${escapeKotlin(node.text)}", modifier = $modifier.padding(4.dp), color = Color(0xFF${node.textColor.trimStart('#')}), fontSize = ${node.fontSize.toInt()}.sp, fontWeight = FontWeight(${node.fontWeight}))"""
-            Types.BUTTON -> """        Button(onClick = {}, modifier = Modifier.offset(${node.x.toInt()}.dp, ${node.y.toInt()}.dp).size(${node.w.toInt()}.dp, ${node.h.toInt()}.dp), shape = $shape) { Text("${escapeKotlin(node.text)}") }"""
+            Types.TEXT -> """        Text("${escapeKotlin(node.text)}", modifier = $modifier.padding(4.dp), color = ${colorExpr(node.textColor)}, fontSize = ${node.fontSize.toInt()}.sp, fontWeight = FontWeight(${node.fontWeight}))"""
+            Types.BUTTON -> """        Button(onClick = {}, modifier = Modifier.offset(${node.x.toInt()}.dp, ${node.y.toInt()}.dp).size(${node.w.toInt()}.dp, ${node.h.toInt()}.dp), shape = $shape) { Text("${escapeKotlin(node.text)}", color = ${colorExpr(node.textColor)}) }"""
             else -> """        Box(modifier = $modifier)"""
         }
+    }
+
+    private fun backgroundExpr(value: String): String {
+        val trimmed = value.trim()
+        if (trimmed.startsWith("linear-gradient") || trimmed.startsWith("radial-gradient")) {
+            val colors = Regex("#[0-9a-fA-F]{3,8}").findAll(trimmed).map { it.value }.toList()
+            if (colors.size >= 2) {
+                val builder = if (trimmed.startsWith("radial")) "Brush.radialGradient" else "Brush.linearGradient"
+                return "$builder(listOf(${colors.joinToString(", ") { colorExpr(it) }}))"
+            }
+            colors.firstOrNull()?.let { return "SolidColor(${colorExpr(it)})" }
+            return "SolidColor(Color(0xFF0A0D13))"
+        }
+        return "SolidColor(${colorExpr(trimmed)})"
+    }
+
+    private fun brushExpr(fill: String, gradientEnd: String?): String =
+        if (!gradientEnd.isNullOrBlank()) {
+            "Brush.linearGradient(listOf(${colorExpr(fill)}, ${colorExpr(gradientEnd)}))"
+        } else {
+            "SolidColor(${colorExpr(fill)})"
+        }
+
+    private fun colorExpr(value: String, fallback: String = "#111722"): String = "Color(0x${argb(value, fallback)})"
+
+    private fun argb(value: String, fallback: String): String {
+        val raw = value.trim().lowercase(Locale.US)
+        if (raw == "transparent") return "00000000"
+        if (raw.startsWith("rgba(") || raw.startsWith("rgb(")) {
+            val parts = raw.substringAfter('(').substringBefore(')').split(',').map { it.trim() }
+            if (parts.size >= 3) {
+                val r = parts[0].toIntOrNull()?.coerceIn(0, 255) ?: return argb(fallback, "#111722")
+                val g = parts[1].toIntOrNull()?.coerceIn(0, 255) ?: return argb(fallback, "#111722")
+                val b = parts[2].toIntOrNull()?.coerceIn(0, 255) ?: return argb(fallback, "#111722")
+                val a = parts.getOrNull(3)?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 1f
+                return "%02X%02X%02X%02X".format((a * 255).toInt(), r, g, b)
+            }
+        }
+        if (raw.startsWith("#")) {
+            val hex = raw.drop(1)
+            return when (hex.length) {
+                3 -> "FF" + hex.map { "$it$it" }.joinToString("")
+                6 -> "FF$hex"
+                8 -> hex
+                else -> argb(fallback, "#111722")
+            }
+        }
+        return argb(fallback, "#111722")
     }
 
     private fun escape(value: String): String = value

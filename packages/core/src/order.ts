@@ -3,26 +3,29 @@
  * between `before` and `after` so concurrent inserts converge without
  * renumbering siblings.
  */
-const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const DIGITS = '!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const MID = DIGITS[Math.floor(DIGITS.length / 2)];
 
+/**
+ * Returns a key that sorts strictly between `before` and `after`.
+ *
+ * The alphabet starts with `!` so a head insert can produce a key below `"0"`.
+ * Keys ending in the lowest digit are avoided by construction: when no gap
+ * exists, the lower bound is extended with the midpoint instead.
+ */
 export function orderBetween(before?: string, after?: string): string {
   if (!before && !after) return MID;
   if (!before) {
-    // Insert at the head: pick a key smaller than `after`.
-    const target = after!;
     let out = '';
-    for (let i = 0; i < target.length; i++) {
-      const idx = DIGITS.indexOf(target[i]);
+    for (let i = 0; i < after!.length; i++) {
+      const idx = DIGITS.indexOf(after![i]);
       if (idx > 0) return out + DIGITS[Math.floor(idx / 2)];
       out += DIGITS[0];
     }
-    return out + DIGITS[Math.floor(DIGITS.length / 2)];
+    return out + MID;
   }
-  if (!after) {
-    // Append after `before`.
-    return before + MID;
-  }
+  if (!after) return before + MID;
+
   let i = 0;
   while (i < before.length && i < after.length && before[i] === after[i]) i++;
   const prefix = before.slice(0, i);
@@ -31,8 +34,8 @@ export function orderBetween(before?: string, after?: string): string {
   if (a - b > 1) {
     return prefix + DIGITS[Math.floor((b + a) / 2)];
   }
-  // Consecutive digits: extend the lower bound.
-  return prefix + (b >= 0 ? DIGITS[b] : '') + MID;
+  if (b >= 0) return before + MID;
+  return prefix + DIGITS[0] + MID;
 }
 
 export function sortByOrder<T extends { order: string }>(items: T[]): T[] {

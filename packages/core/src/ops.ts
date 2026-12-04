@@ -69,8 +69,9 @@ function observeClock(state: DocState, clock: Clock): void {
 
 function keyFor(op: OpDraft): string {
   switch (op.k) {
-    case 'node.add': return `n:${op.id}:add`;
-    case 'node.del': return `n:${op.id}:del`;
+    // Add and delete share one key so a stale add can never resurrect a deleted node.
+    case 'node.add': return `n:${op.id}:exists`;
+    case 'node.del': return `n:${op.id}:exists`;
     case 'node.move': return `n:${op.id}:move`;
     case 'node.set': return `n:${op.id}:${op.path}`;
     case 'screen.add': return `s:${op.screen.id}:add`;

@@ -1,4 +1,4 @@
-import type { Presence } from './api';
+import { API_BASE, type Presence } from './api';
 
 export type CollabStatus = 'idle' | 'connecting' | 'online' | 'offline' | 'error';
 
@@ -9,6 +9,7 @@ export interface CollabHandlers {
   onSnapshot: (message: any) => void;
   onNotification: (notification: any) => void;
   onComment: (message: any) => void;
+  onAck?: (message: any) => void;
   onStatus: (status: CollabStatus, detail?: string) => void;
 }
 
@@ -34,8 +35,13 @@ export class CollabClient {
   private open(): void {
     if (!this.handlers || this.closedByUser) return;
     this.handlers.onStatus(this.reconnectAttempts === 0 ? 'connecting' : 'offline');
-    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const url = `${protocol}://${window.location.host}/ws`;
+    const base = API_BASE || window.location.origin;
+    const target = new URL(base, window.location.origin);
+    target.protocol = target.protocol === 'https:' ? 'wss:' : 'ws:';
+    target.pathname = '/ws';
+    target.search = '';
+    target.hash = '';
+    const url = target.toString();
     let ws: WebSocket;
     try {
       ws = new WebSocket(url);
@@ -69,6 +75,9 @@ export class CollabClient {
           break;
         case 'ops':
           handlers.onOps(message);
+          break;
+        case 'ack':
+          handlers.onAck?.(message);
           break;
         case 'presence':
           handlers.onPresence(message.users ?? []);

@@ -234,9 +234,10 @@ Server → client: `init { doc, rev, role, capabilities, members, presence }`, `
 Client → server: `join`, `ops`, `selection`, `editing`, `cursor`, `ping`, `comment`.
 
 Every message re-checks membership and role: viewers get `error: read-only`, unauthenticated sockets
-`error: auth`, non-members `error: forbidden`. Accepted ops apply to the room state, persist with a
-new `rev`, and broadcast to everyone except the sender. Presence carries selection, editing node and
-cursor, and is broadcast on join/leave and on each presence message.
+`error: auth`, non-members `error: forbidden`. Ops are schema-checked and their node trees are walked
+(depth/count capped) before they apply to the room state, persist with a new `rev`, and broadcast to
+everyone except the sender. Presence carries selection, editing node and cursor, and is broadcast on
+join/leave and on each presence message.
 
 ### Roles and capabilities
 
@@ -291,8 +292,9 @@ Archive layout is in the README and in generated `documentation/export_informati
 
 - scrypt password hashing with per-user salt and constant-time comparison.
 - HMAC-SHA256 session tokens (`NOVA_SECRET`, generated per install if absent), 7-day expiry.
-- OAuth state stored server-side with a short TTL and bound to a cookie; provider tokens are not
-  persisted.
+- OAuth state is random, stored server-side, bound to an HttpOnly SameSite cookie and expires after
+  10 minutes; provider tokens are not persisted. Provider accounts are linked to an existing Nova
+  account only when the provider reports the email as verified.
 - Authorization is always server-side (REST guard + WS checks). Hiding UI is cosmetic only.
 - Share links are random tokens with a role cap; joining requires an authenticated account.
 - Assets are MIME-restricted (images/fonts), size-capped, and served with `nosniff` plus a
@@ -307,10 +309,10 @@ Archive layout is in the README and in generated `documentation/export_informati
 ## 11. Testing strategy
 
 - `packages/core/test/*`: normalization/corruption, layout, op inverses, history, renderer, all
-  adapters, validation (38 tests).
+  adapters, validation (42 tests).
 - `apps/server/test/server.test.ts`: auth, discovery, project CRUD/import/sync, RBAC, invitations,
-  share links, comments, notifications, versions, assets (MIME/CSP), export ZIP contents, WebSocket
-  auth/read-only, live ops (27 tests).
+  share links, comments/mentions, notifications, versions, assets (MIME/CSP), export ZIP contents,
+  WebSocket auth/read-only, malformed op rejection, live ops (28 tests).
 - `apps/web/test/editor-store.test.ts`: add/delete/duplicate/group/ungroup/reorder, frame/style,
   undo/redo, autosave fallback, screens (8 tests).
 - `apps/web/e2e/smoke.mjs`: 29 browser checks covering the definition-of-done workflow, import,

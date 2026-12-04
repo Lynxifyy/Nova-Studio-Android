@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -28,8 +29,11 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AssistChip
@@ -52,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,11 +64,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import studio.nova.app.model.Catalog
 import studio.nova.app.model.ComponentSpec
 import studio.nova.app.model.DeviceSpec
@@ -79,6 +89,13 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ComponentsSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+    val filtered = Catalog.items.filter { spec ->
+        (category == "All" || spec.category == category) &&
+            (query.isBlank() || spec.label.contains(query, ignoreCase = true) || spec.type.contains(query, ignoreCase = true))
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -86,37 +103,56 @@ fun ComponentsSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ) {
         Column(
             Modifier
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.9f)
                 .padding(horizontal = 16.dp),
         ) {
-            Text("Components", style = MaterialTheme.typography.headlineMedium)
+            Text("Component library", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Tap a component to add it to the active screen.",
+                "Search ${Catalog.items.size} production-ready components. Tap to add.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
-            LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Catalog.categories.forEach { category ->
-                    item(key = "header-$category") {
-                        Text(
-                            category.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
-                        )
-                    }
-                    val rows = Catalog.items.filter { it.category == category }.chunked(2)
-                    items(rows, key = { row -> row.joinToString { it.type } }) { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search buttons, charts, navigation…") },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                (listOf("All") + Catalog.categories).forEach { label ->
+                    FilterChip(
+                        selected = category == label,
+                        onClick = { category = label },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            if (filtered.isEmpty()) {
+                Text(
+                    "No components match that search.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            } else {
+                LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(filtered.chunked(2), key = { row -> row.joinToString { it.type } }) { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { spec ->
                                 ComponentTile(spec, Modifier.weight(1f)) { onPick(spec.type) }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
+                    item { Spacer(Modifier.height(32.dp)) }
                 }
-                item { Spacer(Modifier.height(32.dp)) }
             }
         }
     }
@@ -127,21 +163,155 @@ private fun ComponentTile(spec: ComponentSpec, modifier: Modifier, onClick: () -
     Card(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(8.dp)) {
             Box(
                 Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.background),
+                    .fillMaxWidth()
+                    .height(76.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                            ),
+                        ),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(iconFor(spec.icon), contentDescription = null, tint = NovaBlue, modifier = Modifier.size(20.dp))
+                ComponentPreview(spec)
             }
-            Spacer(Modifier.width(10.dp))
-            Text(spec.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Text(spec.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(spec.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ComponentPreview(spec: ComponentSpec) {
+    val blue = MaterialTheme.colorScheme.primary
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    when (spec.type) {
+        Types.BUTTON, Types.BADGE -> Box(
+            Modifier.width(82.dp).height(26.dp).clip(RoundedCornerShape(9.dp)).background(blue.copy(0.85f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.width(38.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(0.8f)))
+        }
+        Types.TEXT -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.width(78.dp).height(6.dp).clip(CircleShape).background(soft.copy(0.8f)))
+            Box(Modifier.width(64.dp).height(5.dp).clip(CircleShape).background(soft.copy(0.45f)))
+            Box(Modifier.width(48.dp).height(5.dp).clip(CircleShape).background(soft.copy(0.3f)))
+        }
+        Types.IMAGE -> Box(
+            Modifier.width(72.dp).height(48.dp).clip(RoundedCornerShape(9.dp))
+                .background(Brush.linearGradient(listOf(blue.copy(0.35f), Color(0xFF22D3EE).copy(0.2f)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Image, contentDescription = null, tint = Color.White.copy(0.7f), modifier = Modifier.size(20.dp))
+        }
+        Types.ICON, Types.AVATAR -> Box(
+            Modifier.size(38.dp).clip(CircleShape).background(blue.copy(0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(iconFor(spec.icon), contentDescription = null, tint = blue, modifier = Modifier.size(20.dp))
+        }
+        Types.DIVIDER -> Box(Modifier.width(74.dp).height(1.dp).background(soft.copy(0.45f)))
+        Types.SPACER -> Box(Modifier.width(52.dp).height(28.dp).border(1.dp, soft.copy(0.35f), RoundedCornerShape(6.dp)))
+        Types.CHECKBOX -> Box(
+            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(blue),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+        Types.RADIO -> Box(Modifier.size(22.dp).border(2.dp, blue, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(9.dp).background(blue, CircleShape))
+        }
+        Types.SWITCH -> Box(Modifier.width(42.dp).height(24.dp).clip(CircleShape).background(blue)) {
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 3.dp).size(18.dp).background(Color.White, CircleShape))
+        }
+        Types.SLIDER, Types.PROGRESS -> Box(Modifier.width(74.dp).height(6.dp).clip(CircleShape).background(soft.copy(0.22f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(0.62f).background(blue, CircleShape))
+        }
+        Types.TEXT_FIELD, Types.SEARCH, Types.DROPDOWN, Types.DATE, Types.TIME -> Row(
+            Modifier.width(84.dp).height(28.dp).clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surface).border(1.dp, soft.copy(0.28f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(9.dp).background(soft.copy(0.45f), CircleShape))
+            Spacer(Modifier.width(5.dp))
+            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(soft.copy(0.28f)))
+        }
+        Types.NAV_BAR -> Column(Modifier.width(84.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(16.dp).background(blue.copy(0.35f), RoundedCornerShape(5.dp)))
+                Spacer(Modifier.width(5.dp))
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(soft.copy(0.6f)))
+            }
+            Spacer(Modifier.height(7.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(soft.copy(0.2f)))
+        }
+        Types.TABS, Types.BOTTOM_NAV -> Row(Modifier.width(82.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(3) { index ->
+                Box(Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(6.dp)).background(if (index == 0) blue.copy(0.28f) else soft.copy(0.1f)))
+            }
+        }
+        Types.CHART -> Row(Modifier.width(74.dp).height(46.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+            listOf(0.35f, 0.7f, 0.5f, 0.9f, 0.62f).forEach { value ->
+                Box(Modifier.weight(1f).fillMaxHeight(value).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(blue.copy(0.7f)))
+            }
+        }
+        Types.LIST -> Column(Modifier.width(82.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(3) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(14.dp).background(blue.copy(0.2f), RoundedCornerShape(4.dp)))
+                    Spacer(Modifier.width(5.dp))
+                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(soft.copy(0.35f)))
+                }
+            }
+        }
+        Types.GRID -> Column(Modifier.width(70.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(2) { Box(Modifier.size(28.dp).clip(RoundedCornerShape(5.dp)).background(blue.copy(0.16f))) }
+                }
+            }
+        }
+        Types.CAROUSEL -> Row(Modifier.width(82.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(3) { index -> Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(6.dp)).background(blue.copy(0.12f + index * 0.08f))) }
+        }
+        Types.ACCORDION -> Column(Modifier.width(80.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(soft.copy(0.5f)))
+                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = soft, modifier = Modifier.size(14.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(soft.copy(0.2f)))
+        }
+        Types.DIALOG, Types.SHEET, Types.CARD, Types.PANEL, Types.POPOVER, Types.TOOLTIP, Types.CONTAINER -> Box(
+            Modifier.width(78.dp).height(50.dp).clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surface).border(1.dp, soft.copy(0.3f), RoundedCornerShape(10.dp)),
+        ) {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).background(soft.copy(0.65f)))
+                Box(Modifier.width(52.dp).height(4.dp).clip(CircleShape).background(soft.copy(0.28f)))
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.width(16.dp).height(7.dp).background(soft.copy(0.18f), RoundedCornerShape(3.dp)))
+                    Box(Modifier.width(18.dp).height(7.dp).background(blue.copy(0.4f), RoundedCornerShape(3.dp)))
+                }
+            }
+        }
+        else -> Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(blue.copy(0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(iconFor(spec.icon), contentDescription = null, tint = blue, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -168,23 +338,12 @@ fun LayersSheet(
                 Text("Multi-select", style = MaterialTheme.typography.labelSmall)
                 Switch(checked = multi, onCheckedChange = { multi = it })
             }
-            Row(
-                Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                project.screens.forEach { item ->
-                    FilterChip(
-                        selected = item.id == screen.id,
-                        onClick = { vm.setScreen(item.id) },
-                        label = { Text(item.name) },
-                    )
-                }
-                AssistChip(onClick = vm::addScreen, label = { Text("Add screen") }, leadingIcon = {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                })
-            }
+            Text(
+                "${screen.name} · ${screen.nodes.size} layers",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
             HorizontalDivider()
             if (screen.nodes.isEmpty()) {
                 Column(
@@ -208,12 +367,10 @@ fun LayersSheet(
                                 vm.select(node.id, additive = multi)
                             },
                             onLock = {
-                                vm.select(node.id)
-                                vm.toggleLockSelected()
+                                vm.updateNode(node.id) { it.copy(locked = !it.locked) }
                             },
                             onHide = {
-                                vm.select(node.id)
-                                vm.toggleHiddenSelected()
+                                vm.updateNode(node.id) { it.copy(hidden = !it.hidden) }
                             },
                             onUp = {
                                 vm.select(node.id)
@@ -261,20 +418,20 @@ private fun LayerRow(
                 Text(node.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(node.type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = onLock, modifier = Modifier.size(32.dp)) {
-                Icon(if (node.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, contentDescription = "Lock", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onLock, modifier = Modifier.size(48.dp)) {
+                Icon(if (node.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, contentDescription = "Lock", modifier = Modifier.size(17.dp))
             }
-            IconButton(onClick = onHide, modifier = Modifier.size(32.dp)) {
-                Icon(if (node.hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = "Hide", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onHide, modifier = Modifier.size(48.dp)) {
+                Icon(if (node.hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = "Hide", modifier = Modifier.size(17.dp))
             }
-            IconButton(onClick = onUp, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Outlined.ArrowUpward, contentDescription = "Bring forward", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onUp, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.ArrowUpward, contentDescription = "Bring forward", modifier = Modifier.size(17.dp))
             }
-            IconButton(onClick = onDown, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Outlined.ArrowDownward, contentDescription = "Send backward", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onDown, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.ArrowDownward, contentDescription = "Send backward", modifier = Modifier.size(17.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -289,9 +446,9 @@ fun DeviceSheet(
     onZoom: (Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var width by remember { mutableStateOf(device.width.toString()) }
-    var height by remember { mutableStateOf(device.height.toString()) }
-    var dpi by remember { mutableStateOf(device.dpi.toString()) }
+    var width by remember(device.name, device.width, device.height, device.dpi) { mutableStateOf(device.width.toString()) }
+    var height by remember(device.name, device.width, device.height, device.dpi) { mutableStateOf(device.height.toString()) }
+    var dpi by remember(device.name, device.width, device.height, device.dpi) { mutableStateOf(device.dpi.toString()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -446,26 +603,16 @@ private fun ScreenInspector(vm: EditorViewModel, project: NovaProject) {
     Text("Background", style = MaterialTheme.typography.titleMedium)
     ColorRow(screen.background) { color -> vm.setScreenBackground(color) }
     Spacer(Modifier.height(16.dp))
-    Text("Screens", style = MaterialTheme.typography.titleMedium)
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        project.screens.forEach { item ->
-            FilterChip(
-                selected = item.id == screen.id,
-                onClick = { vm.setScreen(item.id) },
-                label = { Text(item.name) },
-            )
-        }
-        AssistChip(onClick = vm::addScreen, label = { Text("Add") }, leadingIcon = {
-            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-        })
-    }
+    Text(
+        "Screens are chosen in Preview. Design mode always edits the active screen.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Text(
         "${screen.nodes.size} components · ${screen.width} × ${screen.height}",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
     )
 }
 
@@ -497,17 +644,18 @@ private fun NodeInspector(vm: EditorViewModel, project: NovaProject, node: NovaN
     )
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NumberField("X", node.x, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(x = value) } }
-        NumberField("Y", node.y, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(y = value) } }
+        NumberField("X", node.x, node.id, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(x = value) } }
+        NumberField("Y", node.y, node.id, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(y = value) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-        NumberField("Width", node.w, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(w = value.coerceAtLeast(8f)) } }
-        NumberField("Height", node.h, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(h = value.coerceAtLeast(8f)) } }
+        NumberField("Width", node.w, node.id, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(w = value.coerceAtLeast(8f)) } }
+        NumberField("Height", node.h, node.id, Modifier.weight(1f)) { value -> vm.updateNode(node.id) { it.copy(h = value.coerceAtLeast(8f)) } }
     }
 
     SectionTitle("Appearance")
     Text("Fill", style = MaterialTheme.typography.labelLarge)
     ColorRow(node.fill) { color -> vm.updateNode(node.id) { it.copy(fill = color) } }
+    HexColorField("Custom fill", node.fill) { color -> vm.updateNode(node.id) { it.copy(fill = color) } }
     Text("Gradient end", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
     ColorRow(node.gradientEnd ?: "#00000000") { color ->
         vm.updateNode(node.id) { it.copy(gradientEnd = if (color == "#00000000") null else color) }
@@ -516,16 +664,16 @@ private fun NodeInspector(vm: EditorViewModel, project: NovaProject, node: NovaN
     ColorRow(node.stroke ?: "#00000000") { color ->
         vm.updateNode(node.id) { it.copy(stroke = if (color == "#00000000") null else color) }
     }
-    SliderRow("Stroke width", node.strokeWidth, 0f..12f) { value ->
+    SliderRow(vm, "Stroke width", node.strokeWidth, 0f..12f) { value ->
         vm.updateNode(node.id, record = false) { it.copy(strokeWidth = value) }
     }
-    SliderRow("Corner radius", node.radius, 0f..80f) { value ->
+    SliderRow(vm, "Corner radius", node.radius, 0f..80f) { value ->
         vm.updateNode(node.id, record = false) { it.copy(radius = value) }
     }
-    SliderRow("Opacity", node.opacity, 0f..1f) { value ->
+    SliderRow(vm, "Opacity", node.opacity, 0f..1f) { value ->
         vm.updateNode(node.id, record = false) { it.copy(opacity = value) }
     }
-    SliderRow("Blur", node.blur, 0f..24f) { value ->
+    SliderRow(vm, "Blur", node.blur, 0f..24f) { value ->
         vm.updateNode(node.id, record = false) { it.copy(blur = value) }
     }
 
@@ -549,7 +697,7 @@ private fun NodeInspector(vm: EditorViewModel, project: NovaProject, node: NovaN
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
         )
-        SliderRow("Font size", node.fontSize, 8f..48f) { value ->
+        SliderRow(vm, "Font size", node.fontSize, 8f..48f) { value ->
             vm.updateNode(node.id, record = false) { it.copy(fontSize = value) }
         }
         Text("Weight", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
@@ -578,7 +726,7 @@ private fun NodeInspector(vm: EditorViewModel, project: NovaProject, node: NovaN
         ToggleRow("Checked state", node.checked) { value -> vm.updateNode(node.id) { it.copy(checked = value) } }
     }
     if (node.type == Types.SLIDER || node.type == Types.PROGRESS) {
-        SliderRow("Value", node.value, 0f..1f) { value ->
+        SliderRow(vm, "Value", node.value, 0f..1f) { value ->
             vm.updateNode(node.id, record = false) { it.copy(value = value) }
         }
     }
@@ -665,30 +813,65 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun NumberField(label: String, value: Float, modifier: Modifier, onChange: (Float) -> Unit) {
-    var text by remember(value) { mutableStateOf(value.roundToInt().toString()) }
+private fun NumberField(
+    label: String,
+    value: Float,
+    nodeKey: String,
+    modifier: Modifier,
+    onChange: (Float) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    var text by remember(nodeKey, label) { mutableStateOf(formatNumber(value)) }
+    LaunchedEffect(value) {
+        if (!focused) text = formatNumber(value)
+    }
     OutlinedTextField(
         value = text,
-        onValueChange = {
-            text = it.filter { char -> char.isDigit() || char == '.' || char == '-' }
+        onValueChange = { raw ->
+            text = raw.filter { char -> char.isDigit() || char == '.' || char == '-' }
             text.toFloatOrNull()?.let(onChange)
         },
         label = { Text(label) },
-        modifier = modifier,
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
         singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
 }
 
 @Composable
-private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+private fun SliderRow(
+    vm: EditorViewModel,
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+) {
+    var dragging by remember { mutableStateOf(false) }
     Column(Modifier.padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Text(String.format("%.1f", value), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(String.format(Locale.US, "%.1f", value), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = {
+                if (!dragging) {
+                    dragging = true
+                    vm.beginGesture()
+                }
+                onChange(it)
+            },
+            onValueChangeFinished = {
+                dragging = false
+                vm.endGesture()
+            },
+            valueRange = range,
+        )
     }
 }
+
+private fun formatNumber(value: Float): String =
+    if (value == value.roundToInt().toFloat()) value.roundToInt().toString() else value.toString()
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -705,26 +888,56 @@ private fun ColorRow(selected: String, onPick: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ColorSwatches.forEach { color ->
+            val parsed = parseColor(color, Color.Transparent)
             Box(
                 Modifier
-                    .size(28.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(parseColor(color, Color.Transparent))
-                    .border(
-                        width = if (color.equals(selected, ignoreCase = true)) 2.dp else 1.dp,
-                        color = if (color.equals(selected, ignoreCase = true)) NovaBlue
-                        else MaterialTheme.colorScheme.outline,
-                        shape = CircleShape,
-                    )
                     .clickable { onPick(color) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (color.equals(selected, ignoreCase = true)) {
-                    Icon(Icons.Outlined.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(parsed)
+                        .border(
+                            width = if (color.equals(selected, ignoreCase = true)) 2.dp else 1.dp,
+                            color = if (color.equals(selected, ignoreCase = true)) NovaBlue
+                            else MaterialTheme.colorScheme.outline,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (color.equals(selected, ignoreCase = true)) {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = if (parsed.luminance() > 0.6f) Color.Black else Color.White,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun HexColorField(label: String, value: String, onPick: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            val clean = raw.trim().uppercase()
+            text = clean
+            if (Regex("^#([0-9A-F]{6}|[0-9A-F]{8})$").matches(clean)) onPick(clean)
+        },
+        label = { Text(label) },
+        placeholder = { Text("#RRGGBB or #AARRGGBB") },
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        singleLine = true,
+    )
 }
 
 private fun componentIcon(type: String): String = Catalog.items.firstOrNull { it.type == type }?.icon ?: "container"

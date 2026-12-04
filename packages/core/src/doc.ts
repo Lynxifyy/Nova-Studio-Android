@@ -220,7 +220,7 @@ export function normalizeScreen(input: unknown, fallback: DeviceSpec = defaultDe
     width: positive(Number(raw.width ?? fallback.width), fallback.width),
     height: positive(Number(raw.height ?? fallback.height), fallback.height),
     background: typeof raw.background === 'string' ? raw.background : '#0b0d11',
-    nodes: Array.isArray(raw.nodes) ? raw.nodes.map((n) => normalizeNode(n)) : [],
+    nodes: Array.isArray(raw.nodes) ? raw.nodes.map((n, i) => normalizeNode(n, i)) : [],
     breakpoints: Array.isArray(raw.breakpoints) ? (raw.breakpoints as Screen['breakpoints']) : [],
   };
 }

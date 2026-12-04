@@ -94,6 +94,9 @@ function rateLimiter(limit: number, windowMs: number) {
   return (req: Request, res: Response, next: NextFunction) => {
     const key = `${req.ip ?? 'unknown'}:${req.path}`;
     const nowMs = Date.now();
+    if (buckets.size > 10_000) {
+      for (const [entryKey, entry] of buckets) if (entry.reset < nowMs) buckets.delete(entryKey);
+    }
     const bucket = buckets.get(key);
     if (!bucket || bucket.reset < nowMs) {
       buckets.set(key, { count: 1, reset: nowMs + windowMs });
@@ -147,6 +150,15 @@ function providerConfig(provider: string): { configured: boolean; clientId?: str
   return { configured: false, reason: 'Unknown provider.' };
 }
 
+function parseCookies(header: string | undefined): Record<string, string> {
+  if (!header) return {};
+  return Object.fromEntries(header.split(';').map((part) => {
+    const index = part.indexOf('=');
+    if (index < 0) return [part.trim(), ''];
+    return [part.slice(0, index).trim(), decodeURIComponent(part.slice(index + 1).trim())];
+  }).filter(([key]) => key));
+}
+
 /* --------------------------------------------------------------------- app */
 
 export function createApp(options: AppOptions): AppBundle {
@@ -156,6 +168,7 @@ export function createApp(options: AppOptions): AppBundle {
   const hub = new CollabHub(db, secret);
 
   app.disable('x-powered-by');
+  if (process.env.NOVA_TRUST_PROXY) app.set('trust proxy', Number(process.env.NOVA_TRUST_PROXY) || 1);
   app.use(express.json({ limit: '8mb' }));
   app.use((req, res, next) => {
     const origin = options.corsOrigin ?? '*';
@@ -178,9 +191,12 @@ export function createApp(options: AppOptions): AppBundle {
   const shareLimiter = options.rateLimit === false ? (_req: Request, _res: Response, next: NextFunction) => next() : rateLimiter(60, 60_000);
   const authLimiter = options.rateLimit === false
     ? (_req: Request, _res: Response, next: NextFunction) => next()
-    : rateLimiter(40, 60_000);
+    : rateLimiter(10, 60_000);
+  const registerLimiter = options.rateLimit === false
+    ? (_req: Request, _res: Response, next: NextFunction) => next()
+    : rateLimiter(5, 60_000);
 
-  app.post('/api/auth/register', authLimiter, (req, res) => {
+  app.post('/api/auth/register', registerLimiter, (req, res) => {
     const body = parseBody(z.object({
       email: z.string().email(),
       username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_.-]+$/),
@@ -237,7 +253,15 @@ export function createApp(options: AppOptions): AppBundle {
     const config = providerConfig(provider);
     if (!config.configured) return fail(res, 501, config.reason ?? 'Provider not configured.');
     const state = id('st');
+    db.prepare('DELETE FROM oauth_states WHERE created_at <= ?').run(new Date(Date.now() - 10 * 60_000).toISOString());
     db.prepare('INSERT INTO oauth_states (state, provider, redirect, created_at) VALUES (?, ?, ?, ?)').run(state, provider, String(req.query.redirect ?? ''), now());
+    res.cookie('nova_oauth_state', state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure,
+      maxAge: 10 * 60_000,
+      path: '/api/auth/oauth',
+    });
     const redirectUri = `${req.protocol}://${req.get('host')}/api/auth/oauth/${provider}/callback`;
     const url = new URL(config.authorizeUrl!);
     url.searchParams.set('client_id', config.clientId!);
@@ -255,9 +279,14 @@ export function createApp(options: AppOptions): AppBundle {
     if (!config.configured) return fail(res, 501, 'Provider not configured.');
     const code = String(req.query.code ?? '');
     const state = String(req.query.state ?? '');
-    const stored = db.prepare('SELECT * FROM oauth_states WHERE state = ?').get(state) as { provider: string } | undefined;
+    const cookieState = parseCookies(req.headers.cookie).nova_oauth_state ?? '';
+    res.clearCookie('nova_oauth_state', { path: '/api/auth/oauth' });
+    const stored = db.prepare('SELECT * FROM oauth_states WHERE state = ? AND created_at > ?')
+      .get(state, new Date(Date.now() - 10 * 60_000).toISOString()) as { provider: string } | undefined;
     db.prepare('DELETE FROM oauth_states WHERE state = ?').run(state);
-    if (!stored || stored.provider !== provider || !code) return fail(res, 400, 'Invalid OAuth state.');
+    if (!stored || stored.provider !== provider || !code || !cookieState || cookieState !== state) {
+      return fail(res, 400, 'Invalid or expired OAuth state.');
+    }
     const redirectUri = `${req.protocol}://${req.get('host')}/api/auth/oauth/${provider}/callback`;
     try {
       const tokenResponse = await fetch(config.tokenUrl!, {
@@ -278,9 +307,17 @@ export function createApp(options: AppOptions): AppBundle {
       if (!profileResponse.ok) throw new Error(`Profile request failed (${profileResponse.status})`);
       const profile = await profileResponse.json() as Record<string, unknown>;
       const email = profile.email ? String(profile.email) : null;
+      const emailVerified = profile.email_verified === true || profile.verified === true;
       const providerId = String(profile.id ?? profile.sub ?? '');
       const displayName = String(profile.name ?? profile.username ?? profile.global_name ?? email?.split('@')[0] ?? 'Nova user');
-      let row = findByProvider(db, provider, providerId) ?? (email ? findUserByEmail(db, email) : undefined);
+      let row = findByProvider(db, provider, providerId);
+      if (!row && email) {
+        const existing = findUserByEmail(db, email);
+        if (existing && !emailVerified) {
+          throw new Error('The provider email is not verified. Sign in with the existing account method first.');
+        }
+        row = existing;
+      }
       if (!row) {
         let username = String(profile.preferred_username ?? profile.username ?? displayName).toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 24) || 'nova';
         let suffix = 1;
@@ -288,7 +325,7 @@ export function createApp(options: AppOptions): AppBundle {
           suffix += 1;
           username = `${username.slice(0, 20)}${suffix}`;
         }
-        const user = createUser(db, { email, username, displayName, provider, providerId });
+        const user = createUser(db, { email: emailVerified ? email : null, username, displayName, provider, providerId });
         row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as Record<string, unknown>;
       } else {
         db.prepare('UPDATE users SET provider = ?, provider_id = ? WHERE id = ?').run(provider, providerId, String(row.id));
@@ -642,6 +679,22 @@ export function createApp(options: AppOptions): AppBundle {
         data: { commentId: comment.id, nodeId: body.nodeId ?? null },
       });
     }
+    const mentioned = new Set(Array.from(body.body.matchAll(/@([a-zA-Z0-9_.-]{3,32})/g), (match) => match[1].toLowerCase()));
+    for (const username of mentioned) {
+      const user = findUserByUsername(db, username);
+      if (!user) continue;
+      const mentionedId = String(user.id);
+      if (mentionedId === req.user!.id || !recipients.has(mentionedId)) continue;
+      notify(db, hub, {
+        userId: mentionedId,
+        type: 'mention',
+        title: `${req.user!.displayName} mentioned you in ${String(row.name)}`,
+        body: body.body.slice(0, 140),
+        projectId,
+        actorId: req.user!.id,
+        data: { commentId: comment.id, nodeId: body.nodeId ?? null },
+      });
+    }
     res.status(201).json({ comment });
   });
 
@@ -832,7 +885,7 @@ export function createApp(options: AppOptions): AppBundle {
   /* ------------------------------------------------------------------ misc */
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, version: '1.0.0', time: now() });
+    res.json({ ok: true, version: '1.2.0', time: now() });
   });
 
   app.use('/api', (_req, res) => {

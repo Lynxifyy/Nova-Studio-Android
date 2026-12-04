@@ -83,7 +83,7 @@ export default function DashboardPage() {
 
   return (
     <AppShell active="projects">
-      <div className="page-inner">
+      <div className="page-inner dash-page">
         <div className="dash-hero">
           <div>
             <h1>Welcome back, {user?.displayName?.split(' ')[0] ?? 'designer'}.</h1>

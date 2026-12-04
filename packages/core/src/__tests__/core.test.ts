@@ -132,9 +132,40 @@ describe('fractional ordering', () => {
     expect(first < between).toBe(true);
     expect(between < mid).toBe(true);
   });
+
+  it('can insert before the smallest existing key', () => {
+    const head = orderBetween(undefined, '0');
+    expect(head < '0').toBe(true);
+    const between = orderBetween('V', 'V0');
+    expect('V' < between).toBe(true);
+    expect(between < 'V0').toBe(true);
+  });
+
+  it('keeps repeated midpoint inserts strictly ordered', () => {
+    let before = orderBetween();
+    let after = orderBetween(before, undefined);
+    for (let i = 0; i < 200; i++) {
+      const next = orderBetween(before, after);
+      expect(before < next).toBe(true);
+      expect(next < after).toBe(true);
+      before = next;
+    }
+  });
 });
 
 describe('operations and undo', () => {
+  it('does not resurrect a deleted node from a stale add', () => {
+    const doc = freshDoc();
+    const state = createDocState(doc, 'site-a');
+    const screenId = doc.screens[0].id;
+    const node = createComponentNode('text', { name: 'Ghost' });
+    const add = { k: 'node.add', id: node.id, screenId, parentId: null, node, clock: { l: 5, s: 'a' } } as const;
+    applyRemote(state, add);
+    applyRemote(state, { k: 'node.del', id: node.id, clock: { l: 6, s: 'b' } });
+    applyRemote(state, add);
+    expect(flattenNodes(doc.screens[0].nodes).some((n) => n.id === node.id)).toBe(false);
+  });
+
   it('adds, edits, moves and deletes nodes with invertible ops', () => {
     const doc = freshDoc();
     const state = createDocState(doc, 'site-a');
@@ -359,6 +390,7 @@ describe('format adapters', () => {
     const screen = files.find((f) => f.path.includes('/ui/screens/'))!;
     expect(screen.content).toContain('@Composable');
     expect(screen.content).toContain('fun DashboardScreen');
+    expect(screen.content).toContain('import androidx.compose.material3.*');
     expect(files.some((f) => f.path.endsWith('MainActivity.kt'))).toBe(true);
     expect(files.some((f) => f.path === 'configuration/build.gradle.kts')).toBe(true);
   });
@@ -425,5 +457,18 @@ describe('shared renderer', () => {
     const markup = renderScreenMarkup(doc.screens[0], doc.tokens, { mode: 'preview' });
     expect(markup).not.toContain('<script>alert(1)</script>');
     expect(markup).toContain('&lt;script&gt;');
+  });
+
+  it('does not allow style or selector injection from imported nodes', () => {
+    const doc = freshDoc();
+    const node = createComponentNode('text');
+    node.id = 'safe";}</style><script>alert(2)</script>';
+    node.style.fill = 'red;}</style><script>alert(3)</script>';
+    node.states = { hover: { style: { fill: 'blue' } } };
+    doc.screens[0].nodes.push(node);
+    const markup = renderScreenMarkup(doc.screens[0], doc.tokens, { mode: 'preview' });
+    expect(markup).not.toContain('<script>alert(2)</script>');
+    expect(markup).not.toContain('<script>alert(3)</script>');
+    expect(markup).not.toContain('safe";}');
   });
 });

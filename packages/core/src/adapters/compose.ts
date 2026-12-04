@@ -10,18 +10,14 @@ function colorExpr(input: string | undefined, tokens: DesignTokens, fallback = '
     let raw = hex[1];
     if (raw.length === 3) raw = raw.split('').map((c) => c + c).join('');
     if (raw.length === 6) return `Color(0xFF${raw.toUpperCase()})`;
-    const rr = raw.slice(0, 2);
-    const gg = raw.slice(2, 4);
-    const bb = raw.slice(4, 6);
-    const aa = raw.slice(6, 8);
-    return `Color(0x${aa.toUpperCase()}${rr.toUpperCase()}${gg.toUpperCase()}${bb.toUpperCase()})`;
+    return `Color(0x${raw.toUpperCase()})`;
   }
   const rgba = /rgba?\(([^)]+)\)/.exec(value);
   if (rgba) {
     const parts = rgba[1].split(',').map((p) => parseFloat(p.trim()));
     const [r, g, b] = parts;
     const a = parts.length > 3 ? parts[3] : 1;
-    return `Color(${Math.round(a * 255)}, ${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+    return `Color(red = ${Math.round(r)}, green = ${Math.round(g)}, blue = ${Math.round(b)}, alpha = ${Math.round(a * 255)})`;
   }
   const named: Record<string, string> = {
     transparent: 'Color.Transparent',
@@ -366,12 +362,20 @@ function screenFile(screen: Screen, doc: NovaDocument, ctx: KotlinCtx): Generate
   const content = `package ${ctx.packageName}.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
 import ${ctx.packageName}.ui.theme.NovaTheme
 
 /**

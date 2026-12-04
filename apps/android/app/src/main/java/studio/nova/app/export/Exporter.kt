@@ -5,8 +5,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.content.FileProvider
 import studio.nova.app.model.NovaNode
@@ -20,82 +22,201 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+data class ExportOptions(
+    val includePreviews: Boolean = true,
+    val includeAssets: Boolean = true,
+    val includeDocumentation: Boolean = true,
+)
+
 data class ExportResult(val file: File, val entries: Int, val bytes: Long)
 
 object Exporter {
-    fun createZip(context: Context, project: NovaProject): ExportResult {
+    fun createZip(context: Context, project: NovaProject, options: ExportOptions = ExportOptions()): ExportResult {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val safeName = project.name.replace(Regex("[^A-Za-z0-9._-]+"), "_").ifBlank { "NovaProject" }
         val file = File(dir, "$safeName-${System.currentTimeMillis()}.zip")
-        val entries = mutableListOf<String>()
+        val entries = mutableListOf<Pair<String, Int>>()
+        val previewErrors = mutableListOf<String>()
+        val active = project.activeScreen()
 
         ZipOutputStream(BufferedOutputStream(FileOutputStream(file))).use { zip ->
             fun add(path: String, bytes: ByteArray) {
                 zip.putNextEntry(ZipEntry(path))
                 zip.write(bytes)
                 zip.closeEntry()
-                entries += path
+                entries += path to bytes.size
             }
+            fun addText(path: String, text: String) = add(path, text.toByteArray())
 
-            val screen = project.activeScreen()
-            add("project/project.json", CodeGenerator.json(project).toByteArray())
-            add(
+            val document = CodeGenerator.json(project)
+            addText("project/project.json", document)
+            addText("project/ui_document.json", document)
+            addText(
+                "project/design_tokens.json",
+                """
+                {
+                  "colors": {
+                    "background": "${active.background}",
+                    "surface": "${active.nodes.firstOrNull()?.fill ?: "#111722"}",
+                    "primary": "#4C8DFF",
+                    "onSurface": "#F2F6FF"
+                  },
+                  "typography": { "baseSize": 15, "weights": [400, 500, 600, 700] },
+                  "spacing": { "unit": 8 }
+                }
+                """.trimIndent(),
+            )
+            addText(
+                "project/component_registry.json",
+                """
+                {
+                  "components": [
+                ${active.nodes.map { "    \"${it.type}\"" }.distinct().joinToString(",\n")}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            addText(
                 "project/project_metadata.json",
                 """
                 {
-                  "name": "${project.name.replace("\"", "\\\"")}",
+                  "name": "${jsonEscape(project.name)}",
                   "format": "native-android",
                   "screens": ${project.screens.size},
-                  "device": "${project.device.name}",
+                  "activeScreen": "${jsonEscape(active.name)}",
+                  "device": "${jsonEscape(project.device.name)}",
                   "width": ${project.device.effectiveWidth},
                   "height": ${project.device.effectiveHeight},
+                  "createdAt": ${project.createdAt},
+                  "updatedAt": ${project.updatedAt},
                   "exportedAt": ${System.currentTimeMillis()}
                 }
-                """.trimIndent().toByteArray(),
+                """.trimIndent(),
             )
-            add("code/screen.html", CodeGenerator.html(project).toByteArray())
-            add("code/HomeScreen.kt", CodeGenerator.compose(project).toByteArray())
-            add(
-                "documentation/README.md",
+            addText("code/screen.html", CodeGenerator.html(project))
+            addText("code/HomeScreen.kt", CodeGenerator.compose(project))
+            addText(
+                "code/README.md",
                 """
-                # ${project.name}
+                # ${project.name} — generated code
 
-                Exported by Nova Studio for Android.
+                - `screen.html` — standalone HTML/CSS rendering of the active screen.
+                - `HomeScreen.kt` — generated Jetpack Compose source for the active screen.
+                - `project/ui_document.json` — canonical document for re-import.
 
-                - Screens: ${project.screens.size}
-                - Device: ${project.device.name} (${project.device.effectiveWidth} × ${project.device.effectiveHeight})
-                - Components: ${screen.nodes.size}
-
-                ## Contents
-
-                - `project/project.json` — the canonical Nova UI document.
-                - `code/screen.html` — standalone HTML/CSS preview.
-                - `code/HomeScreen.kt` — generated Jetpack Compose source.
-                - `preview/phone.png` and `preview/tablet.png` — rendered previews.
-                - `NOVA_EXPORT_MANIFEST.json` — file list and metadata.
-
-                Generated Compose source is a starting point and is not compiled by the Android app.
-                """.trimIndent().toByteArray(),
+                The Compose output is a starting point. The native Android editor renders the
+                canonical document directly; it does not parse generated Kotlin back into nodes.
+                """.trimIndent(),
             )
-            add("assets/README.txt", "Place project assets here. The native app stores assets on-device.\n".toByteArray())
-            add("preview/phone.png", renderPreview(project, screen, 393, 852))
-            add("preview/tablet.png", renderPreview(project, screen, 800, 1280))
-            val manifestEntries = entries + "NOVA_EXPORT_MANIFEST.json"
-            add(
-                "NOVA_EXPORT_MANIFEST.json",
-                buildString {
-                    append("{\n  \"generator\": \"Nova Studio for Android\",\n")
-                    append("  \"format\": \"native-android\",\n")
-                    append("  \"screens\": ${project.screens.size},\n")
-                    append("  \"files\": [\n")
-                    manifestEntries.forEachIndexed { index, entry ->
-                        append("    \"$entry\"")
-                        if (index < manifestEntries.size - 1) append(",")
-                        append("\n")
+            if (options.includeDocumentation) {
+                addText(
+                    "documentation/README.md",
+                    """
+                    # ${project.name}
+
+                    Exported by Nova Studio for Android.
+
+                    - Screens: ${project.screens.size}
+                    - Device: ${project.device.name} (${project.device.effectiveWidth} × ${project.device.effectiveHeight})
+                    - Components on active screen: ${active.nodes.size}
+
+                    ## Contents
+
+                    - `project/` — canonical UI document, tokens, registry and metadata.
+                    - `code/` — HTML and Jetpack Compose source for the active screen.
+                    - `preview/` — rendered PNG previews with a manifest.
+                    - `assets/` — project asset staging area.
+                    - `NOVA_EXPORT_MANIFEST.json` — file list, sizes and preview status.
+                    """.trimIndent(),
+                )
+                addText(
+                    "documentation/project_overview.md",
+                    """
+                    # Project overview
+
+                    ${project.name} is a ${project.screens.size}-screen NOVA project targeting
+                    ${project.device.name} (${project.device.effectiveWidth} × ${project.device.effectiveHeight} dp).
+
+                    ${project.description.ifBlank { "No description was provided." }}
+
+                    ## Screens
+
+                    ${project.screens.joinToString("\n") { "- ${it.name} — ${it.nodes.size} components (${it.width} × ${it.height})" }}
+                    """.trimIndent(),
+                )
+                addText(
+                    "documentation/component_reference.md",
+                    """
+                    # Component reference
+
+                    ${active.nodes.sortedBy { it.name }.joinToString("\n\n") {
+                        "- **${it.name}** (`${it.type}`) at (${it.x.toInt()}, ${it.y.toInt()}), ${it.w.toInt()} × ${it.h.toInt()} dp" +
+                            (if (it.text.isNotBlank()) " — text: \"${it.text.replace("\n", " ")}\"" else "")
+                    }.ifBlank { "This screen has no components." }}
+                    """.trimIndent(),
+                )
+                addText(
+                    "documentation/export_information.md",
+                    """
+                    # Export information
+
+                    Generated by Nova Studio for Android at ${System.currentTimeMillis()}.
+
+                    - Format: native Android document
+                    - Renderer: Android Canvas preview renderer
+                    - Compose source: generated for the active screen only
+                    - Preview images: rendered from the canonical document at export time
+                    - Unsupported: arbitrary user-authored Kotlin is not parsed back into the document.
+                    """.trimIndent(),
+                )
+            }
+            if (options.includeAssets) addText("assets/README.txt", "Place project assets here. The native app stores assets on-device.\n")
+
+            if (options.includePreviews) {
+                project.screens.forEachIndexed { index, screen ->
+                    val slug = screen.name.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "screen" }
+                    val stem = "screen_${(index + 1).toString().padStart(2, '0')}_$slug"
+                    val targets = listOf(
+                        "preview/phone/$stem.png" to (393 to 852),
+                        "preview/tablet/$stem.png" to (800 to 1280),
+                    )
+                    targets.forEach { (path, size) ->
+                        runCatching { renderPreview(project, screen, size.first, size.second) }
+                            .onSuccess { add(path, it) }
+                            .onFailure { previewErrors += "$path: ${it.message ?: "render failed"}" }
                     }
-                    append("  ]\n}\n")
-                }.toByteArray(),
+                }
+            }
+            addText(
+                "preview/preview_manifest.json",
+                """
+                {
+                  "renderer": "Android Canvas preview renderer",
+                  "generatedAt": ${System.currentTimeMillis()},
+                  "images": [
+                ${entries.filter { it.first.startsWith("preview/") && it.first.endsWith(".png") }
+                    .joinToString(",\n") { """    { "path": "${it.first}", "bytes": ${it.second} }""" }}
+                  ],
+                  "errors": [${previewErrors.joinToString(", ") { "\"${jsonEscape(it)}\"" }}]
+                }
+                """.trimIndent(),
             )
+            val manifestPath = "NOVA_EXPORT_MANIFEST.json"
+            val manifest = buildString {
+                append("{\n  \"generator\": \"Nova Studio for Android\",\n")
+                append("  \"format\": \"native-android\",\n")
+                append("  \"project\": \"${jsonEscape(project.name)}\",\n")
+                append("  \"screens\": ${project.screens.size},\n")
+                append("  \"previewErrors\": ${previewErrors.size},\n")
+                append("  \"files\": [\n")
+                (entries + (manifestPath to 0)).forEachIndexed { index, (path, bytes) ->
+                    append("    { \"path\": \"${jsonEscape(path)}\", \"bytes\": $bytes }")
+                    if (index < entries.size) append(",")
+                    append("\n")
+                }
+                append("  ]\n}\n")
+            }
+            addText(manifestPath, manifest)
         }
         return ExportResult(file, entries.size, file.length())
     }
@@ -118,10 +239,17 @@ object Exporter {
     fun renderPreview(project: NovaProject, screen: NovaScreen, width: Int, height: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(color(screen.background, Color.BLACK))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val background = gradientColors(screen.background)
+        if (background != null) {
+            paint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), background, null, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            paint.shader = null
+        } else {
+            canvas.drawColor(color(screen.background, Color.BLACK))
+        }
         val scaleX = width.toFloat() / screen.width
         val scaleY = height.toFloat() / screen.height
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
@@ -131,9 +259,25 @@ object Exporter {
             val top = node.y * scaleY
             val right = (node.x + node.w) * scaleX
             val bottom = (node.y + node.h) * scaleY
-            paint.color = color(node.fill, Color.TRANSPARENT)
-            if (node.glass) paint.color = Color.argb(26, 255, 255, 255)
-            if (node.type == Types.IMAGE) paint.color = Color.rgb(30, 41, 59)
+            val gradient = if (node.gradientEnd != null) {
+                intArrayOf(color(node.fill, Color.TRANSPARENT), color(node.gradientEnd, Color.TRANSPARENT))
+            } else {
+                null
+            }
+            if (gradient != null) {
+                paint.shader = LinearGradient(left, top, right, bottom, gradient, null, Shader.TileMode.CLAMP)
+            } else {
+                paint.shader = null
+                paint.color = color(node.fill, Color.TRANSPARENT)
+            }
+            if (node.glass) {
+                paint.shader = null
+                paint.color = Color.argb(26, 255, 255, 255)
+            }
+            if (node.type == Types.IMAGE) {
+                paint.shader = null
+                paint.color = Color.rgb(30, 41, 59)
+            }
             canvas.drawRoundRect(
                 RectF(left, top, right, bottom),
                 node.radius * scaleX,
@@ -141,6 +285,7 @@ object Exporter {
                 paint,
             )
             if (!node.stroke.isNullOrBlank() && node.strokeWidth > 0) {
+                paint.shader = null
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = node.strokeWidth * scaleX
                 paint.color = color(node.stroke, Color.GRAY)
@@ -176,6 +321,17 @@ object Exporter {
         bitmap.recycle()
         return output.toByteArray()
     }
+
+    private fun gradientColors(value: String): IntArray? {
+        if (!value.contains("gradient", ignoreCase = true)) return null
+        val colors = Regex("#[0-9a-fA-F]{3,8}").findAll(value).map { color(it.value, Color.BLACK) }.toList()
+        return if (colors.size >= 2) colors.toIntArray() else null
+    }
+
+    private fun jsonEscape(value: String): String = value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
 
     private fun color(value: String?, fallback: Int): Int = try {
         if (value.isNullOrBlank()) fallback else Color.parseColor(value)

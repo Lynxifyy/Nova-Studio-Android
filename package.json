@@ -1,7 +1,7 @@
 {
   "name": "nova-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.2.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -24,7 +24,7 @@
   "devDependencies": {
     "concurrently": "^9.2.1",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4",
+    "vitest": "^5.1.2",
     "tsx": "^4.20.6",
     "@types/node": "^24.9.2"
   },

@@ -72,6 +72,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -102,6 +104,7 @@ fun NodeView(
     node: NovaNode,
     modifier: Modifier = Modifier,
     testMode: Boolean = false,
+    testSessionKey: Int = 0,
     onAction: (NovaNode) -> Unit = {},
 ) {
     val shape = RoundedCornerShape(node.radius.dp)
@@ -112,15 +115,28 @@ fun NodeView(
         SolidColor(fill)
     }
 
+    val glassBrush = Brush.linearGradient(
+        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.035f)),
+    )
     val base = modifier
         .alpha(node.opacity.coerceIn(0f, 1f))
         .then(if (node.blur > 0.5f) Modifier.blur(node.blur.dp) else Modifier)
-        .then(if (node.shadow) Modifier.shadow(16.dp, shape) else Modifier)
+        .then(
+            if (node.shadow || node.glass) {
+                Modifier.shadow(
+                    elevation = if (node.glass) 22.dp else 14.dp,
+                    shape = shape,
+                    ambientColor = NovaBlue.copy(alpha = 0.18f),
+                    spotColor = NovaBlue.copy(alpha = 0.22f),
+                )
+            } else Modifier,
+        )
         .clip(shape)
         .background(brush)
-        .then(if (node.glass) Modifier.background(Color.White.copy(alpha = 0.07f), shape) else Modifier)
+        .then(if (node.glass) Modifier.background(glassBrush, shape) else Modifier)
+        .then(if (node.glass) Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), shape) else Modifier)
         .then(
-            if (node.glow) Modifier.border(2.dp, NovaBlue.copy(alpha = 0.7f), shape)
+            if (node.glow) Modifier.border(2.dp, NovaBlue.copy(alpha = 0.75f), shape)
             else Modifier,
         )
         .then(
@@ -129,6 +145,8 @@ fun NodeView(
             } else Modifier,
         )
 
+    val tint = parseColor(node.textColor, Color.White)
+    val muted = tint.copy(alpha = 0.55f)
     val textStyle = TextStyle(
         color = parseColor(node.textColor, Color.White),
         fontSize = node.fontSize.sp,
@@ -152,12 +170,25 @@ fun NodeView(
                     strokeWidth = 2.dp,
                 )
             } else {
-                Text(node.text.ifBlank { "Button" }, style = textStyle, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        node.text.ifBlank { "Button" },
+                        style = textStyle.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+                        maxLines = 1,
+                    )
+                }
             }
         }
 
-        Types.IMAGE -> Box(base, contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Image, contentDescription = null, tint = Color.White.copy(0.35f), modifier = Modifier.size(28.dp))
+        Types.IMAGE -> Box(
+            base.background(Brush.linearGradient(listOf(Color.White.copy(0.1f), Color.White.copy(0.03f))), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Outlined.Image, contentDescription = null, tint = Color.White.copy(0.45f), modifier = Modifier.size(30.dp))
+                Spacer(Modifier.height(6.dp))
+                Text("Image", color = Color.White.copy(0.4f), fontSize = 10.sp)
+            }
         }
 
         Types.ICON -> Box(base, contentAlignment = Alignment.Center) {
@@ -167,7 +198,7 @@ fun NodeView(
         Types.DIVIDER, Types.SPACER -> Box(base)
 
         Types.CHECKBOX -> Box(base, contentAlignment = Alignment.Center) {
-            val checkedState = rememberCheckedState(node)
+            val checkedState = rememberCheckedState(node, testSessionKey)
             Checkbox(
                 checked = if (testMode) checkedState.value else node.checked,
                 onCheckedChange = if (testMode) { { checkedState.value = it; onAction(node) } } else null,
@@ -176,7 +207,7 @@ fun NodeView(
         }
 
         Types.RADIO -> Box(base, contentAlignment = Alignment.Center) {
-            val checkedState = rememberCheckedState(node)
+            val checkedState = rememberCheckedState(node, testSessionKey)
             RadioButton(
                 selected = if (testMode) checkedState.value else node.checked,
                 onClick = if (testMode) { { checkedState.value = !checkedState.value; onAction(node) } } else null,
@@ -185,7 +216,7 @@ fun NodeView(
         }
 
         Types.SWITCH -> Box(base, contentAlignment = Alignment.Center) {
-            val checkedState = rememberCheckedState(node)
+            val checkedState = rememberCheckedState(node, testSessionKey)
             Switch(
                 checked = if (testMode) checkedState.value else node.checked,
                 onCheckedChange = if (testMode) { { checkedState.value = it; onAction(node) } } else null,
@@ -195,16 +226,17 @@ fun NodeView(
         }
 
         Types.SLIDER -> Box(base.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            var value by remember(node.id) { mutableStateOf(node.value) }
+            var value by remember(node.id, testSessionKey) { mutableFloatStateOf(node.value) }
             Slider(
                 value = if (testMode) value else node.value,
                 onValueChange = { newValue -> if (testMode) value = newValue },
+                enabled = testMode,
                 colors = SliderDefaults.colors(thumbColor = parseColor(node.fill, NovaBlue), activeTrackColor = parseColor(node.fill, NovaBlue)),
             )
         }
 
         Types.TEXT_FIELD, Types.SEARCH -> Box(base, contentAlignment = Alignment.CenterStart) {
-            var text by remember(node.id) { mutableStateOf("") }
+            var text by remember(node.id, testSessionKey) { mutableStateOf("") }
             Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (node.type == Types.SEARCH) {
                     Icon(Icons.Outlined.Search, contentDescription = null, tint = parseColor(node.textColor, Color.Gray), modifier = Modifier.size(18.dp))
@@ -234,20 +266,21 @@ fun NodeView(
         }
 
         Types.DROPDOWN -> Box(base, contentAlignment = Alignment.CenterStart) {
-            var expanded by remember { mutableStateOf(false) }
+            var expanded by remember(node.id, testSessionKey) { mutableStateOf(false) }
+            var selectedOption by remember(node.id, testSessionKey) { mutableStateOf(node.text) }
             Row(
                 Modifier.fillMaxSize().padding(horizontal = 12.dp).then(
                     if (testMode) Modifier.clickable { expanded = true } else Modifier,
                 ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(node.text, style = textStyle, modifier = Modifier.weight(1f), maxLines = 1)
-                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = parseColor(node.textColor, Color.White))
+                Text(selectedOption, style = textStyle, modifier = Modifier.weight(1f), maxLines = 1)
+                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = tint)
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     node.options.split(",").forEach { option ->
                         DropdownMenuItem(
                             text = { Text(option.trim()) },
-                            onClick = { expanded = false; onAction(node) },
+                            onClick = { expanded = false; selectedOption = option.trim(); onAction(node) },
                         )
                     }
                 }
@@ -278,7 +311,7 @@ fun NodeView(
         }
 
         Types.TABS -> Row(base, verticalAlignment = Alignment.CenterVertically) {
-            var selected by remember(node.id) { mutableStateOf(0) }
+            var selected by remember(node.id, testSessionKey) { mutableIntStateOf(0) }
             node.options.split(",").forEachIndexed { index, label ->
                 val active = if (testMode) selected == index else index == 0
                 Box(
@@ -382,7 +415,7 @@ fun NodeView(
             Text("Tap to expand this section", color = Color.White.copy(0.5f), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
 
-        Types.PROGRESS -> BoxWithConstraints(base) {
+        Types.PROGRESS -> Box(base) {
             val fraction = node.value.coerceIn(0f, 1f)
             Box(
                 Modifier.fillMaxHeight().fillMaxWidth(fraction).clip(RoundedCornerShape(node.radius.dp)).background(parseColor(node.fill, NovaBlue)),
@@ -404,11 +437,28 @@ fun NodeView(
             }
         }
 
-        Types.CARD, Types.PANEL, Types.POPOVER, Types.TOOLTIP -> Box(base.padding(16.dp), contentAlignment = contentAlignment(node.textAlign)) {
+        Types.CARD -> Column(base.padding(16.dp), verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(width = 3.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(NovaBlue))
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    node.text.ifBlank { "Card title" },
+                    style = textStyle.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("Supporting content", color = Color.White.copy(0.45f), fontSize = 11.sp, maxLines = 1)
+        }
+
+        Types.PANEL, Types.POPOVER, Types.TOOLTIP -> Box(base.padding(16.dp), contentAlignment = contentAlignment(node.textAlign)) {
             if (node.text.isNotBlank()) {
                 Text(node.text, style = textStyle, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
+
+        Types.CONTAINER -> Box(base)
 
         else -> Box(base, contentAlignment = Alignment.Center) {
             Text(node.name, color = Color.White.copy(0.7f), fontSize = 12.sp, maxLines = 1)
@@ -417,8 +467,8 @@ fun NodeView(
 }
 
 @Composable
-private fun rememberCheckedState(node: NovaNode): MutableState<Boolean> =
-    remember(node.id) { mutableStateOf(node.checked) }
+private fun rememberCheckedState(node: NovaNode, testSessionKey: Int): MutableState<Boolean> =
+    remember(node.id, testSessionKey) { mutableStateOf(node.checked) }
 
 private fun textAlign(value: String): TextAlign = when (value) {
     "start" -> TextAlign.Start

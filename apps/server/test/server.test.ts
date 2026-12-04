@@ -316,7 +316,7 @@ describe('comments and notifications', () => {
     await api(`/api/invitations/${inbox.body.invitations[0].id}/accept`, { method: 'POST', token: editor.token });
 
     const created = await api(`/api/projects/${project.id}/comments`, {
-      method: 'POST', token: editor.token, body: { body: 'This button needs more contrast', nodeId: 'node-1' },
+      method: 'POST', token: editor.token, body: { body: '@commentowner this button needs more contrast', nodeId: 'node-1' },
     });
     expect(created.status).toBe(201);
     const commentId = created.body.comment.id;
@@ -334,6 +334,7 @@ describe('comments and notifications', () => {
 
     const notifications = await api('/api/notifications', { token: owner.token });
     expect(notifications.body.notifications.some((n: any) => n.type === 'comment')).toBe(true);
+    expect(notifications.body.notifications.some((n: any) => n.type === 'mention')).toBe(true);
   });
 
   it('lets a commenter comment but not edit the document', async () => {
@@ -521,6 +522,31 @@ describe('real-time collaboration', () => {
     a.close();
     b.close();
     await new Promise((r) => setTimeout(r, 100));
+  });
+
+  it('rejects malformed node trees in websocket ops', async () => {
+    const owner = await register('treeowner');
+    const project = await createProject(owner.token, 'Tree validation');
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+    await new Promise<void>((resolve) => ws.on('open', () => resolve()));
+    ws.send(JSON.stringify({ type: 'join', projectId: project.id, token: owner.token }));
+    const init = await waitForMessage(ws, (m) => m.type === 'init');
+    const screenId = init.doc.screens[0].id;
+
+    const ack = waitForMessage(ws, (m) => m.type === 'ack');
+    ws.send(JSON.stringify({
+      type: 'ops',
+      ops: [
+        { k: 'node.add', id: 'bad_node', screenId, parentId: null, order: 'a0', node: { id: 'bad_node', type: 'text', children: 'not-an-array' }, clock: { l: 1, s: 'treeowner' } },
+        { k: 'doc.set', path: 'tokens.colors.accent', value: '#123456', clock: { l: 2, s: 'treeowner' } },
+      ],
+    }));
+    const result = await ack;
+    expect(result.count).toBe(1);
+    const detail = await api(`/api/projects/${project.id}`, { token: owner.token });
+    expect(detail.body.project.doc.tokens.colors.accent).toBe('#123456');
+    expect(JSON.stringify(detail.body.project.doc)).not.toContain('bad_node');
+    ws.close();
   });
 
   it('rejects websocket joins without a valid token', async () => {

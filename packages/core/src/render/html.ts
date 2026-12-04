@@ -1,4 +1,4 @@
-import type { DesignTokens, NovaDocument, NovaNode, Screen, TextProps } from '../types.js';
+import type { AssetRef, DesignTokens, NovaDocument, NovaNode, Screen, TextProps } from '../types.js';
 import { nodeCss, textCss, type CssMap, alphaHex } from '../css.js';
 import { resolveColor, resolveToken } from '../layout.js';
 import { iconSvg } from '../icons.js';
@@ -12,6 +12,7 @@ export interface RenderOptions {
   showSafeArea?: boolean;
   includeAllScreens?: boolean;
   deviceLabel?: string;
+  assets?: AssetRef[];
 }
 
 export function escapeHtml(value: string): string {
@@ -24,7 +25,9 @@ export function escapeHtml(value: string): string {
 }
 
 export function cssText(map: CssMap): string {
+  const unsafeValue = /[;{}<>]|url\s*\(|expression\s*\(/i;
   return Object.entries(map)
+    .filter(([k, v]) => /^[a-zA-Z][a-zA-Z0-9-]*$/.test(k) && !unsafeValue.test(String(v)))
     .map(([k, v]) => `${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${v}`)
     .join(';');
 }
@@ -369,12 +372,16 @@ function renderProgress(node: NovaNode, tokens: DesignTokens): string {
     <span style="position:absolute;left:0;top:0;bottom:0;width:${value}%;border-radius:999px;background:${color}"></span></span>`;
 }
 
-function renderImage(node: NovaNode, tokens: DesignTokens): string {
+function renderImage(node: NovaNode, tokens: DesignTokens, assets: AssetRef[] = []): string {
   const src = String(node.props.src ?? '');
-  const fit = String(node.props.fit ?? 'cover');
+  const rawFit = String(node.props.fit ?? 'cover');
+  const fit = ['cover', 'contain', 'fill', 'scale-down', 'none'].includes(rawFit) ? rawFit : 'cover';
   if (src) {
-    const resolved = src.startsWith('asset:') ? src.slice(6) : src;
-    return `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(String(node.props.alt ?? ''))}" style="width:100%;height:100%;object-fit:${fit};display:block;border-radius:inherit"/>`;
+    const assetId = src.startsWith('asset:') ? src.slice(6) : '';
+    const asset = assetId ? assets.find((a) => a.id === assetId) : undefined;
+    const resolved = asset ? (asset.dataUrl ?? asset.path) : src;
+    const safeSrc = /^(data:image\/|https?:\/\/|\.{0,2}\/|assets\/)/i.test(resolved) ? resolved : '';
+    return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(String(node.props.alt ?? ''))}" style="width:100%;height:100%;object-fit:${fit};display:block;border-radius:inherit"/>`;
   }
   return `<span style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:${resolveColor('$onSurfaceVariant', tokens)};background:repeating-linear-gradient(45deg,rgba(255,255,255,0.03),rgba(255,255,255,0.03) 10px,rgba(255,255,255,0.05) 10px,rgba(255,255,255,0.05) 20px)">
     ${iconSvg('image', 26, '#6b7686')}<span style="font:500 11px Inter,sans-serif">Image</span></span>`;
@@ -397,7 +404,7 @@ function renderInput(node: NovaNode, tokens: DesignTokens): string {
     ${trailing}</span>`;
 }
 
-function renderNodeInner(node: NovaNode, tokens: DesignTokens): string {
+function renderNodeInner(node: NovaNode, tokens: DesignTokens, assets: AssetRef[] = []): string {
   if (node.type === 'chart') return renderChart(node, tokens);
   if (node.type === 'list') return renderList(node, tokens);
   if (node.type === 'grid') return renderGrid(node, tokens);
@@ -409,7 +416,7 @@ function renderNodeInner(node: NovaNode, tokens: DesignTokens): string {
   if (node.type === 'breadcrumbs') return renderBreadcrumbs(node, tokens);
   if (node.type === 'avatar') return renderAvatar(node, tokens);
   if (node.type === 'progress') return renderProgress(node, tokens);
-  if (node.type === 'image') return renderImage(node, tokens);
+  if (node.type === 'image') return renderImage(node, tokens, assets);
   if (node.type === 'slider') return renderSlider(node, tokens);
   if (node.type === 'checkbox' || node.type === 'radio' || node.type === 'switch') {
     return renderControl(node, tokens, node.props.checked !== false);
@@ -428,7 +435,7 @@ function renderNodeInner(node: NovaNode, tokens: DesignTokens): string {
 
 /* ------------------------------------------------------------- node markup */
 
-export function renderNodeHtml(node: NovaNode, tokens: DesignTokens, parentMode: string | null, mode: RenderMode): string {
+export function renderNodeHtml(node: NovaNode, tokens: DesignTokens, parentMode: string | null, mode: RenderMode, assets: AssetRef[] = []): string {
   if (node.hidden) return '';
   const decl: CssMap = {
     ...baseDeclarations(node, tokens, parentMode),
@@ -455,9 +462,9 @@ export function renderNodeHtml(node: NovaNode, tokens: DesignTokens, parentMode:
   const role = node.type === 'button' ? ' role="button"' : '';
   const tabindex = interactive && mode !== 'editor' ? ' tabindex="0"' : '';
   const disabled = node.type === 'button' && node.props.loading ? ' data-loading="true"' : '';
-  const style = cssText(decl);
-  const children = node.children.map((c) => renderNodeHtml(c, tokens, node.layout.mode, mode)).join('');
-  const inner = renderNodeInner(node, tokens);
+  const style = escapeHtml(cssText(decl));
+  const children = node.children.map((c) => renderNodeHtml(c, tokens, node.layout.mode, mode, assets)).join('');
+  const inner = renderNodeInner(node, tokens, assets);
   const content = `<span class="nv-content" style="display:flex;align-items:${node.layout.mode === 'row' ? 'center' : 'flex-start'};justify-content:flex-start;gap:inherit;width:100%;height:100%;position:relative">${inner}</span>`;
   const loadingOverlay = node.props.loading
     ? `<span class="nv-loading" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:inherit;border-radius:inherit"><span style="width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,0.25);border-top-color:#fff;animation:nvSpin 0.8s linear infinite"></span></span>`
@@ -475,7 +482,7 @@ export function renderScreenMarkup(screen: Screen, tokens: DesignTokens, options
   const safe = options.showSafeArea
     ? `<div class="nv-safe" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;border:1px dashed rgba(76,141,255,0.28);border-radius:2px;z-index:9999"></div>`
     : '';
-  return `<div class="nv-screen" data-screen-id="${escapeHtml(screen.id)}" data-screen-name="${escapeHtml(screen.name)}" style="position:relative;width:${num(width)};height:${num(height)};background:${bg};overflow:hidden">${screen.nodes.map((n) => renderNodeHtml(n, tokens, null, options.mode)).join('')}${safe}</div>`;
+  return `<div class="nv-screen" data-screen-id="${escapeHtml(screen.id)}" data-screen-name="${escapeHtml(screen.name)}" style="position:relative;width:${num(width)};height:${num(height)};background:${escapeHtml(bg)};overflow:hidden">${screen.nodes.map((n) => renderNodeHtml(n, tokens, null, options.mode, options.assets)).join('')}${safe}</div>`;
 }
 
 /* ------------------------------------------------------------ style sheets */
@@ -496,6 +503,7 @@ export function renderStateCss(screen: Screen, tokens: DesignTokens): string {
         if (override.opacity !== undefined) decl.opacity = override.opacity;
         if (override.scale !== undefined) decl.transform = `scale(${override.scale})`;
         if (override.translateY !== undefined) decl.transform = `translateY(${override.translateY}px)`;
+        if (!/^[A-Za-z0-9_-]+$/.test(node.id) || !/^[a-z-]+$/.test(state)) continue;
         const selector = state === 'disabled'
           ? `[data-id="${node.id}"][aria-disabled="true"]`
           : `[data-id="${node.id}"]:${state}`;
@@ -560,7 +568,7 @@ export function buildStandaloneHtml(params: {
   const active = list.find((s) => s.id === activeId) ?? list[0];
   const markup = list.map((screen) => {
     const isActive = screen.id === active.id;
-    const inner = renderScreenMarkup(screen, tokens, { mode, width, height });
+    const inner = renderScreenMarkup(screen, tokens, { mode, width, height, assets: doc.assets });
     return `<section class="nv-stage" data-stage="${escapeHtml(screen.id)}" style="position:absolute;inset:0;display:${isActive ? 'flex' : 'none'};align-items:center;justify-content:center">${inner}</section>`;
   }).join('');
   const stateCss = list.map((s) => renderStateCss(s, tokens)).join('\n');
@@ -623,7 +631,7 @@ export const RUNTIME_JS = String.raw`
         break;
       }
       case 'setVariable': state.vars[action.name]=action.value; break;
-      case 'openUrl': if(action.url) window.open(action.url,'_blank','noopener'); break;
+      case 'openUrl': if(/^https?:\/\//i.test(action.url||'')) window.open(action.url,'_blank','noopener'); break;
       case 'showToast': {
         var toast=document.createElement('div');
         toast.textContent=action.message;
@@ -633,6 +641,7 @@ export const RUNTIME_JS = String.raw`
         break;
       }
       case 'custom': {
+        if(document.body.getAttribute('data-mode')==='export'){ console.warn('Custom scripts are disabled in exports.'); break; }
         try{ (new Function('event','state','el',action.script))(null,state,el); }catch(e){ console.warn('Nova custom interaction failed',e); }
         break;
       }

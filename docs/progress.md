@@ -15,7 +15,7 @@ Everything below was executed here, not assumed.
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
-| 1. Foundation: build, shell, navigation, persistence, canonical model | Done | `npm run typecheck`, `npm run build`, 38 core + 8 web tests |
+| 1. Foundation: build, shell, navigation, persistence, canonical model | Done | `npm run typecheck`, `npm run build`, 42 core + 8 web tests |
 | 2. Visual editor: canvas, selection, drag, resize, hierarchy, inspector, undo/redo | Done | E2E checks “layer selection…”, “canvas drag…”, “undo…”, “redo…”, “appearance edit…” |
 | 3. Device preview: presets, custom dimensions, density, orientation, neon outline | Done | E2E checks “preview renders an iframe…”, “neon blue outline”, “tablet dimensions”, “custom device width” |
 | 4. Test mode: interactions, states, navigation, inputs, separation from editing | Done | E2E checks “test mode exposes the live document”, “test mode navigation switches screens” |
@@ -23,7 +23,7 @@ Everything below was executed here, not assumed.
 | 6. Customisation: deep inspectors, effects, glassmorphism, tokens, reusable components | Done | E2E “inspector exposes glassmorphism controls”; glass presets and effects in `Inspector.tsx` / renderer |
 | 7. Projects & accounts: dashboard, autosave, history, OAuth, cloud sync/collaboration | Done (OAuth requires provider credentials; Proton unsupported) | 27 server tests; E2E invite/accept/presence/live ops/role enforcement |
 | 8. Polish & quality: workflows, bugs, performance, accessibility, builds, exports, recovery | Ongoing but release-ready for the definition of done | 29/29 E2E checks; full ZIP export verified |
-| 9. Android APK and release automation | Done | Local `:app:testDebugUnitTest` (7 tests) and `:app:assembleRelease`; signed 11 MB native APK verified with `apksigner` |
+| 9. Android APK and release automation | Done | Local `:app:testDebugUnitTest` (7 tests), `:app:lintDebug` clean, `:app:assembleDebug`; signed release APK verified with `apksigner` |
 | 10. Native Android app (Compose, local-first) | Done for the native vertical slice | No WebView, no server prompt, SQLite projects, native canvas/inspector/device/test/code/export; see [android.md](android.md) |
 
 ## Native Android app
@@ -38,7 +38,8 @@ and published as a GitHub release with a SHA-256 checksum.
 ```
 certificate SHA-256 0F:4D:B8:EE:3D:3E:9C:B7:DE:6C:1B:4B:C6:9C:17:16:F6:2F:56:08:FF:42:24:9E:6A:D5:AC:47:8E:BC:08:61
 native tests        7 passed (templates, registry, serialization, JSON/HTML/Compose generation)
-release APK         11 MB, versionCode 2, versionName 1.1.0, Compose only
+android lint        clean (0 errors)
+release APK         11 MB, versionCode 3, versionName 1.2.0, Compose only
 ```
 
 See [android.md](android.md) for the native architecture, build, cloud configuration and limits.
@@ -55,10 +56,10 @@ npm run build       # Vite production bundle — built
 ### Automated tests
 
 ```
-@nova/core    38 passed
-@nova/server  27 passed
+@nova/core    42 passed
+@nova/server  28 passed
 @nova/web      8 passed
-Total         73 passed
+Total         78 passed
 ```
 
 Core coverage includes: document normalization/corruption, layout (absolute/row/column/grid,
@@ -68,7 +69,7 @@ adapters, validation, export warnings.
 Server coverage includes: health, registration/login/duplicate/bad password, session auth, user
 discovery/privacy, project CRUD/duplicate/sync, RBAC for every role, invitations and share links,
 comments/notifications, version create/restore, asset upload + MIME rejection + hardening headers,
-export ZIP contents and policy blocking, WebSocket auth/read-only enforcement and live ops.
+export ZIP contents and policy blocking, WebSocket auth/read-only enforcement, malformed-op rejection and live ops.
 
 Web coverage includes: add/delete/duplicate/group/ungroup/reorder, frame/style edits, undo/redo,
 autosave REST fallback, screen creation/activation.
@@ -121,6 +122,31 @@ Preview PNGs were produced by Chromium from the shared renderer (not placeholder
 | Export formats | Real ZIP with code, assets, project files, docs, previews, manifest |
 | Collaborate | Accounts, discovery, invites, roles, WS presence/live ops, comments, notifications |
 | Permissions enforced server-side | REST guard + WS checks, tested 403 for viewers |
+
+## 1.2.0 polish (this session)
+
+- **Android renderer**: corrected modifier order (alpha → blur → shadow → clip → background →
+  glass), added the animated neon-blue device outline, fixed pointer-gesture ordering so drag/resize
+  and test-mode input do not fight, and surfaced editor action feedback through a snackbar.
+- **Android export**: every screen now gets `preview/phone/` and `preview/tablet/` PNGs (gradient
+  backgrounds and fills are rendered, not flattened to black), plus `project/ui_document.json`,
+  tokens, component registry, metadata, documentation and a manifest with per-file sizes. The
+  dialog exposes include-previews/assets/documentation switches.
+- **Android platform**: system bar icon appearance follows the light/dark theme; lint errors fixed
+  (`windowLightNavigationBar` on API 26 and an unused `BoxWithConstraints` scope).
+- **Server security**: OAuth state is now bound to an HttpOnly SameSite cookie and expires after
+  10 minutes; rate-limiter buckets are bounded; WebSocket/REST op validation walks node trees to
+  reject malformed children; comment `@username` mentions create real notifications.
+- **Web**: dashboard ambient background, mention hints in comments, live notification toasts in the
+  editor, and notification refresh on window focus/every 30 seconds. Product version 1.2.0.
+- **Web performance**: lazy page routes plus vendor chunk splitting; replacing the wildcard Lucide
+  import with an explicit icon map cut the icon chunk from 570 KB to 18 KB. The initial bundle is
+  split into cacheable React/vendor/core/validation chunks with no chunk-size warning.
+- **Dependencies**: vitest upgraded to 5.1.2 across all workspaces; `npm audit` reports 0
+  vulnerabilities and `npm ci --dry-run` accepts the lockfile.
+- **Verification**: 78 TypeScript tests, 7 Android unit tests, Android lint (0 errors, 6
+  informational/dependency warnings), 29/29 E2E checks, `:app:assembleRelease` signed with the
+  Nova Studio release key.
 
 ## Bugs found and fixed during verification
 

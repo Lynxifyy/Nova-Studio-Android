@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AlignHorizontalCenter
+import androidx.compose.material.icons.outlined.AlignVerticalCenter
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -79,6 +83,7 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
     val guideX by vm.guideX.collectAsStateWithLifecycle()
     val guideY by vm.guideY.collectAsStateWithLifecycle()
     val testScreenId by vm.testScreenId.collectAsStateWithLifecycle()
+    val testSessionKey by vm.testSessionKey.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
@@ -149,6 +154,9 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
                         IconButton(onClick = { showDevice = true }) {
                             Icon(Icons.Outlined.Devices, contentDescription = "Device preview")
                         }
+                        IconButton(onClick = { showExport = true }) {
+                            Icon(Icons.Outlined.FileDownload, contentDescription = "Export project")
+                        }
                         Box {
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(Icons.Outlined.MoreVert, contentDescription = "More")
@@ -201,11 +209,21 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            screen.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        if (mode == EditorMode.PREVIEW) {
+                            current.screens.forEach { item ->
+                                FilterChip(
+                                    selected = item.id == screen.id,
+                                    onClick = { vm.setScreen(item.id) },
+                                    label = { Text(item.name) },
+                                )
+                            }
+                        } else {
+                            Text(
+                                screen.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -262,7 +280,7 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.BottomCenter) {
             EditorCanvas(
                 vm = vm,
                 project = current,
@@ -272,7 +290,13 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
                 guideX = guideX,
                 guideY = guideY,
                 testScreen = testScreen,
+                testSessionKey = testSessionKey,
+                onAction = { node -> vm.flash("${node.name} interacted") },
+                onZoom = vm::setZoom,
             )
+            if (mode == EditorMode.DESIGN && selected.isNotEmpty()) {
+                SelectionToolbar(vm = vm, selectedCount = selected.size)
+            }
         }
     }
 
@@ -353,5 +377,45 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { deleteScreen = false }) { Text("Cancel") } },
         )
+    }
+}
+
+
+@Composable
+private fun SelectionToolbar(vm: EditorViewModel, selectedCount: Int) {
+    Surface(
+        modifier = Modifier.padding(bottom = 18.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp,
+        shadowElevation = 10.dp,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                "$selectedCount selected",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+            IconButton(onClick = vm::duplicateSelected) {
+                Icon(Icons.Outlined.ContentCopy, contentDescription = "Duplicate")
+            }
+            IconButton(onClick = { vm.alignSelected("centerH") }) {
+                Icon(Icons.Outlined.AlignHorizontalCenter, contentDescription = "Center horizontally")
+            }
+            IconButton(onClick = { vm.alignSelected("centerV") }) {
+                Icon(Icons.Outlined.AlignVerticalCenter, contentDescription = "Center vertically")
+            }
+            IconButton(onClick = vm::toggleLockSelected) {
+                Icon(Icons.Outlined.Lock, contentDescription = "Lock")
+            }
+            IconButton(onClick = vm::deleteSelected) {
+                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+            }
+        }
     }
 }

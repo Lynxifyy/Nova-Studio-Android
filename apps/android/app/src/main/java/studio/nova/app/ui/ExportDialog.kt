@@ -10,6 +10,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import studio.nova.app.export.ExportOptions
 import studio.nova.app.export.Exporter
 import studio.nova.app.model.NovaProject
 
@@ -33,6 +35,9 @@ fun ExportDialog(project: NovaProject, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var includePreviews by remember { mutableStateOf(true) }
+    var includeAssets by remember { mutableStateOf(true) }
+    var includeDocumentation by remember { mutableStateOf(true) }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -47,7 +52,19 @@ fun ExportDialog(project: NovaProject, onDismiss: () -> Unit) {
                 Text("• code/screen.html — standalone HTML/CSS", style = MaterialTheme.typography.bodyMedium)
                 Text("• code/HomeScreen.kt — generated Jetpack Compose", style = MaterialTheme.typography.bodyMedium)
                 Text("• documentation and export manifest", style = MaterialTheme.typography.bodyMedium)
-                Text("• preview/phone.png and preview/tablet.png — rendered from the document", style = MaterialTheme.typography.bodyMedium)
+                Text("• preview/phone/ and preview/tablet/ — PNGs for every screen, rendered from the document", style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Include previews", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = includePreviews, onCheckedChange = { includePreviews = it }, enabled = !busy)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Include assets", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = includeAssets, onCheckedChange = { includeAssets = it }, enabled = !busy)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Include documentation", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = includeDocumentation, onCheckedChange = { includeDocumentation = it }, enabled = !busy)
+                }
                 if (busy) {
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.padding(end = 10.dp))
@@ -67,7 +84,13 @@ fun ExportDialog(project: NovaProject, onDismiss: () -> Unit) {
                     status = "Rendering previews and zipping files…"
                     scope.launch {
                         val result = runCatching {
-                            withContext(Dispatchers.IO) { Exporter.createZip(context, project) }
+                            withContext(Dispatchers.IO) {
+                                Exporter.createZip(
+                                    context,
+                                    project,
+                                    ExportOptions(includePreviews, includeAssets, includeDocumentation),
+                                )
+                            }
                         }
                         busy = false
                         result.onSuccess { export ->

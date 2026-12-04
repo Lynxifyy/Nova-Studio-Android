@@ -2,6 +2,7 @@ package studio.nova.app
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import studio.nova.app.export.CodeGenerator
@@ -63,6 +64,9 @@ class NativeCoreTest {
         assertTrue(code.contains("@Composable"))
         assertTrue(code.contains("ComposeAppScreen"))
         assertTrue(code.contains("Text("))
+        assertTrue(code.contains("Brush.linearGradient"))
+        assertFalse(code.contains("0xFF#"))
+        assertFalse(code.contains("linear-gradient("))
     }
 
     @Test

@@ -194,16 +194,27 @@ function layoutChildren(
   if (mode === 'grid') {
     const columns = Math.max(1, Math.floor(parent?.layout.columns ?? 2));
     const cellW = (content.width - gap * (columns - 1)) / columns;
-    let rowY = 0;
+    const rowHeights: number[] = [];
+    for (let i = 0; i < visible.length; i++) {
+      const row = Math.floor(i / columns);
+      rowHeights[row] = Math.max(rowHeights[row] ?? 0, visible[i].frame.height);
+    }
+    const rowOffsets: number[] = [];
+    let cursorY = content.y;
+    for (let row = 0; row < rowHeights.length; row++) {
+      rowOffsets[row] = cursorY;
+      cursorY += rowHeights[row] + rowGap;
+    }
     for (let i = 0; i < visible.length; i++) {
       const child = visible[i];
       const col = i % columns;
       const row = Math.floor(i / columns);
-      const h = child.frame.height;
-      if (col === 0 && row > 0) rowY += 0;
-      const x = content.x + col * (cellW + gap);
-      const y = content.y + row * (h + rowGap);
-      place(child, { x, y, width: cellW, height: h });
+      place(child, {
+        x: content.x + col * (cellW + gap),
+        y: rowOffsets[row],
+        width: cellW,
+        height: rowHeights[row],
+      });
     }
     return;
   }
@@ -248,9 +259,9 @@ export function computeLayout(screen: Screen, options: LayoutOptions = {}): Layo
   };
   // Resolve breakpoints for the whole tree first.
   const resolveTree = (nodes: NovaNode[]): NovaNode[] => nodes.map((n) => {
-    const r = resolveNodeForWidth(n, screen, width);
+    const resolved = resolveNodeForWidth(n, screen, width);
+    const r = { ...resolved, children: resolveTree(n.children) };
     ctx.resolved.set(r.id, r);
-    r.children = resolveTree(n.children);
     return r;
   });
   const roots = resolveTree(screen.nodes);

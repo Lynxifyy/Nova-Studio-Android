@@ -16,5 +16,25 @@ export default defineConfig({
       '/ws': { target: 'ws://127.0.0.1:12001', ws: true },
     },
   },
-  build: { outDir: 'dist', sourcemap: false },
+  build: {
+    outDir: 'dist',
+    sourcemap: false,
+    rollupOptions: {
+      onwarn(warning, warn) {
+        if (warning.code === 'INVALID_ANNOTATION' && warning.id?.includes('/zod/')) return;
+        warn(warning);
+      },
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules') && !id.includes('/packages/core/')) return undefined;
+          if (id.includes('/packages/core/')) return 'nova-core';
+          if (id.includes('@codemirror') || id.includes('@uiw/')) return 'code-editor';
+          if (id.includes('lucide-react')) return 'icons';
+          if (id.includes('zod')) return 'validation';
+          if (id.includes('react')) return 'react';
+          return 'vendor';
+        },
+      },
+    },
+  },
 });

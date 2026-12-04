@@ -8,9 +8,10 @@
 - **Web studio** (`apps/web` + `apps/server`) — the full collaborative studio with accounts,
   invitations, roles, WebSockets, comments, cloud projects and multi-format export.
 
-The Android app is local-first by default. A build can opt into a Nova Cloud endpoint with the
+The Android app is local-first by default. A build can record a Nova Cloud endpoint with the
 `novaCloudUrl` Gradle property; the web server is the reference implementation of that endpoint.
-No build prompts users for a server.
+The Android client does not yet implement account sign-in or cloud sync, so it states that plainly
+in Settings. No build prompts users for a server.
 
 ---
 
@@ -70,8 +71,7 @@ Ten format adapters share one canonical document model:
 Every adapter declares `renderer: 'native' | 'compatibility'`, its import support and its
 limitations. The code panel shows those limitations, supports split preview, copy/download and
 per-file tabs. JSON is lossless and HTML is a best-effort conversion; both can be imported from
-the dashboard (**Import**).
-with warnings. Nothing is silently discarded.
+the dashboard (**Import**) with warnings. Nothing is silently discarded.
 
 ### Projects, accounts and collaboration
 - Email/password accounts (scrypt hashes, HMAC-signed session tokens) and Google/Discord OAuth
@@ -120,12 +120,14 @@ not a WebView wrapper. It includes:
 - a native test mode with buttons, switches, checkboxes, sliders, text input, dropdowns and screen
   navigation;
 - generated JSON, HTML and Jetpack Compose code;
-- a real ZIP export with project JSON, HTML, Compose source, documentation, rendered PNG previews
-  and a manifest, shared through the Android share sheet.
+- a real ZIP export with project JSON, UI document, tokens, component registry, HTML, Compose
+  source, documentation, per-screen phone/tablet PNG previews and a manifest, shared through the
+  Android share sheet. Preview, asset and documentation inclusion are optional.
 
 Projects live in an on-device SQLite database (`ProjectStore`). There is no server setup screen.
-`novaCloudUrl` in `apps/android/gradle.properties` can point a build at a Nova Cloud deployment;
-when it is empty the app runs in local-first mode and says so in Settings.
+`novaCloudUrl` in `apps/android/gradle.properties` records a Nova Cloud deployment for future sync;
+when it is empty the app runs in local-first mode. Either way, projects are stored in local SQLite
+and Settings explains the current cloud status instead of claiming a sync that is not implemented.
 
 ```bash
 cd apps/android
@@ -135,7 +137,7 @@ JAVA_HOME=/path/to/jdk-21 ANDROID_HOME=/path/to/android-sdk \
 
 CI builds and signs the APK, runs the native unit tests, and publishes a release for tags matching
 `v*`. See [docs/android.md](docs/android.md). Download the signed APK from
-[release v1.1.0](https://github.com/Lynxifyy/Nova-Studio-Android/releases/tag/v1.1.0).
+[the latest release](https://github.com/Lynxifyy/Nova-Studio-Android/releases/latest).
 
 ## Quick start
 
