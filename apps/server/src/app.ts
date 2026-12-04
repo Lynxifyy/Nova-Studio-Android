@@ -885,7 +885,7 @@ export function createApp(options: AppOptions): AppBundle {
   /* ------------------------------------------------------------------ misc */
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, version: '1.2.0', time: now() });
+    res.json({ ok: true, version: '1.3.0', time: now() });
   });
 
   app.use('/api', (_req, res) => {

@@ -114,7 +114,7 @@ export default function SettingsPage() {
             <section className="settings-card" id="about">
               <h3>About Nova Studio</h3>
               <p className="desc">
-                Version 1.2.0 · Canonical JSON UI document · Format adapters for Jetpack Compose, HTML/CSS/JS,
+                Version 1.3.0 · Canonical JSON UI document · Format adapters for Jetpack Compose, HTML/CSS/JS,
                 Android XML, Material 3 tokens, Dear ImGui, SVG and JSON.
               </p>
               <div className="kbd-row"><span>Local-first storage</span><span className="small subtle">localStorage backup + server sync</span></div>

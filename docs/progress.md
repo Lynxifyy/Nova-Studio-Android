@@ -39,7 +39,7 @@ and published as a GitHub release with a SHA-256 checksum.
 certificate SHA-256 0F:4D:B8:EE:3D:3E:9C:B7:DE:6C:1B:4B:C6:9C:17:16:F6:2F:56:08:FF:42:24:9E:6A:D5:AC:47:8E:BC:08:61
 native tests        10 passed (templates, registry, serialization, customisation fields, JSON/HTML/Compose generation)
 android lint        clean (0 errors, 8 dependency/icon informational warnings)
-release APK         11.4 MB, versionCode 3, versionName 1.2.0, Compose only
+release APK         11.4 MB, versionCode 4, versionName 1.3.0, Compose only
 ```
 
 See [android.md](android.md) for the native architecture, build, cloud configuration and limits.
@@ -123,7 +123,7 @@ Preview PNGs were produced by Chromium from the shared renderer (not placeholder
 | Collaborate | Accounts, discovery, invites, roles, WS presence/live ops, comments, notifications |
 | Permissions enforced server-side | REST guard + WS checks, tested 403 for viewers |
 
-## Android component customiser and visual refresh (unreleased)
+## Android component customiser and visual refresh (v1.3.0)
 
 - **New launcher icon**: layered 1024×1024 SVG source, adaptive background/foreground/monochrome
   layers, density-specific legacy PNGs and a circular round icon. The in-app header and dashboard use
@@ -142,7 +142,8 @@ Preview PNGs were produced by Chromium from the shared renderer (not placeholder
   image nodes with cover/contain fit. Unsupported generated-code embedding is documented.
 - **Showcase template** demonstrates the new components and customiser.
 - **Verification**: 10 Android unit tests, `:app:lintDebug` (0 errors), signed `:app:assembleRelease`
-  (11,361,364 bytes, certificate SHA-256 `0F:4D:B8:EE…`), 78 TypeScript tests still passing.
+  (11.4 MB, certificate SHA-256 `0F:4D:B8:EE…`), 78 TypeScript tests still passing.
+  Published as the `v1.3.0` release.
 
 ## 1.2.0 polish
 

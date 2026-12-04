@@ -365,7 +365,7 @@ async function runExport(db: Db, job: ExportJob, input: {
   };
   const manifest: ExportManifest = {
     generator: 'Nova Studio',
-    version: '1.2.0',
+    version: '1.3.0',
     exportedAt: now(),
     project: { id: input.projectId, name: input.projectName, format: options.format },
     format: options.format,
