@@ -1,19 +1,16 @@
 # Nova Studio
 
-**Nova Studio** is a no-code visual UI studio for Android and the web. Design a screen on a
-device-accurate canvas, customise every property down to the last shadow, preview it on phones and
-tablets, click through it in a live test runtime, read or edit the generated code, collaborate with
-other people in real time, and export a real project archive with source, assets, previews and
-documentation.
+**Nova Studio** is a visual UI creation studio with two working clients:
 
-It runs as a local-first web application: a React + Material-3-inspired studio, a strongly typed
-document core, and a Node/Express + SQLite collaboration server. The original brief asked for the
-core in Rust; this environment has no Rust toolchain, so the core is pure TypeScript with a
-Rust-portable design (see [docs/incomplete.md](docs/incomplete.md)).
+- **Native Android app** (`apps/android`) — a Jetpack Compose, Material 3 editor that installs as a
+  real APK, stores projects on-device, and needs **no server address**. Design, drag, resize, style,
+  preview on phones/tablets, test interactions, read generated code, and export a real ZIP.
+- **Web studio** (`apps/web` + `apps/server`) — the full collaborative studio with accounts,
+  invitations, roles, WebSockets, comments, cloud projects and multi-format export.
 
-> **This repository targets a no-Android-SDK environment.** Nova Studio *generates* Jetpack
-> Compose, Android XML, Material 3 themes and Gradle files, but it never compiles or runs an
-> Android build here. See [The no-Android-SDK boundary](#the-no-android-sdk-boundary).
+The Android app is local-first by default. A build can opt into a Nova Cloud endpoint with the
+`novaCloudUrl` Gradle property; the web server is the reference implementation of that endpoint.
+No build prompts users for a server.
 
 ---
 
@@ -110,23 +107,40 @@ download button are shown in the dialog.
 
 ---
 
-## Android APK
+## Native Android app
 
-`apps/android` is a dependency-free Android client (API 26+) that connects to a Nova Studio server.
-On first launch it asks for the server address, then opens the full studio. Build it locally with:
+`apps/android` is a native Kotlin + Jetpack Compose app (package `studio.nova.app`, API 26+). It is
+not a WebView wrapper. It includes:
+
+- a project dashboard with templates, search, favourites, archive, duplicate and delete;
+- a native canvas with drag, resize, snapping, multi-select, layers, undo/redo and autosave;
+- a Material 3 inspector for layout, fill, gradients, borders, radius, opacity, blur, glass,
+  shadows, glow, typography and interactions;
+- phone and tablet presets, custom width/height/DPI, orientation and the animated neon-blue frame;
+- a native test mode with buttons, switches, checkboxes, sliders, text input, dropdowns and screen
+  navigation;
+- generated JSON, HTML and Jetpack Compose code;
+- a real ZIP export with project JSON, HTML, Compose source, documentation, rendered PNG previews
+  and a manifest, shared through the Android share sheet.
+
+Projects live in an on-device SQLite database (`ProjectStore`). There is no server setup screen.
+`novaCloudUrl` in `apps/android/gradle.properties` can point a build at a Nova Cloud deployment;
+when it is empty the app runs in local-first mode and says so in Settings.
 
 ```bash
 cd apps/android
-ANDROID_HOME=/path/to/android-sdk gradle :app:assembleRelease
+JAVA_HOME=/path/to/jdk-21 ANDROID_HOME=/path/to/android-sdk \
+  gradle :app:testDebugUnitTest :app:assembleRelease
 ```
 
-`.github/workflows/build.yml` builds and signs the APK on CI, uploads it as an artifact, and
-publishes a GitHub release for tags matching `v*`. See [docs/android.md](docs/android.md). Download the signed APK from [release v1.0.0](https://github.com/Lynxifyy/Nova-Studio-Android/releases/tag/v1.0.0).
+CI builds and signs the APK, runs the native unit tests, and publishes a release for tags matching
+`v*`. See [docs/android.md](docs/android.md). Download the signed APK from
+[release v1.1.0](https://github.com/Lynxifyy/Nova-Studio-Android/releases/tag/v1.1.0).
 
 ## Quick start
 
-Requirements: **Node.js >= 22.5** (tested on 24.22.3) and npm. No JDK, Android SDK, Rust toolchain
-or C++ compiler is required for the web application.
+Requirements: **Node.js >= 22.5** (tested on 24.22.3) and npm for the web studio. The Android app
+needs JDK 21, Android SDK 35 / build-tools 35.0.0 and Gradle 8.9.
 
 ```bash
 npm install
@@ -171,30 +185,21 @@ NOVA_PUBLIC_HMR=1 npm run dev:web
 
 ---
 
-## The no-Android-SDK boundary
+## Native and web boundaries
 
-This container has no JDK, Android SDK, Gradle, Rust or C++ toolchain. Nova Studio is built around
-that constraint instead of hiding it:
+Nova Studio has two real renderers, and it is explicit about which one is running:
 
-1. **Generation, not compilation.** Compose/XML/Material 3/Gradle output is source code produced by
-   pure TypeScript adapters. There is no `gradlew`, `aapt2`, `d8` or emulator invocation anywhere in
-   the product.
-2. **One renderer, honestly labelled.** The canvas, device preview, test mode and export previews
-   all use the shared HTML/CSS renderer in `packages/core/src/render`. This is the *actual* layout
-   engine for the canonical document, so device resizing and interactions are real. For Compose,
-   XML, ImGui and SVG exports the renderer is a **compatibility preview** of the document, not a
-   native execution of the generated code. The UI and adapter metadata say so.
-3. **No fake native results.** There is no "Run on Android" button that secretly renders HTML.
-   The test mode banner states that it is an interactive HTML/CSS simulation.
-4. **Exports are inspectable.** Kotlin, XML, Gradle, C++ and SVG files are real text you can open in
-   Android Studio or a C++ project. Whether they compile in a full Android toolchain is a separate
-   verification step that this environment cannot perform; the export documentation lists the
-   assumptions and limitations per format.
-
-The boundary keeps the product testable here (73 unit/integration tests plus a 29-check browser
-E2E suite) while leaving a clean seam for a future native preview worker.
-
----
+1. **Android uses native Compose.** The native client renders the canonical document with Compose
+   components and an on-device layout pass. Device presets change the real constraints; test mode
+   uses actual Compose switches, text fields, sliders and navigation.
+2. **The web studio uses its HTML/CSS renderer.** That renderer is the actual layout engine for the
+   web canvas, device preview, test mode and web export previews.
+3. **Generated formats are still generated source.** Compose, Android XML, Material 3, Dear ImGui and
+   SVG exports are text produced by format adapters. They are not compiled inside the product, and
+   the format panel labels compatibility previews instead of claiming native execution.
+4. **Exports are inspectable.** ZIP archives contain the canonical JSON document, generated source,
+   documentation, a manifest and rendered PNG previews. The Android exporter renders previews from
+   the document with Android's Canvas; the web exporter uses Chromium.
 
 ## Architecture at a glance
 

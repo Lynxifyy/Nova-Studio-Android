@@ -1,40 +1,92 @@
-# Android APK
+# Native Android app
 
-`apps/android` is the Android client for Nova Studio. It is a small, dependency-free WebView shell
-(Java, platform APIs only) that connects to a Nova Studio server.
+`apps/android` is a native Kotlin + Jetpack Compose application (package `studio.nova.app`, API 26+).
+It is **not** a WebView wrapper. The app opens directly into a local project dashboard and never asks
+for a server address.
 
-## Why a client instead of a bundled server
+## What the native app does
 
-Nova Studio's projects, accounts, collaboration, comments and exports live in `apps/server`
-(Node.js + SQLite). Android cannot run that server inside a normal APK, and bundling a second
-implementation would fork the canonical document and permission model. The APK therefore connects
-to the same server as the web app, so both clients see the same projects and the same server-side
-permissions.
+- **Dashboard** — create projects from Blank, Starter, Login or Dashboard templates; search, filter,
+  favourite, archive, rename, duplicate, delete and import a Nova JSON project.
+- **Native canvas** — drag, resize, 8 px grid snapping, centre guides, multi-select (long-press or the
+  Layers multi-select switch), layers reordering, lock/hide, undo/redo and 350 ms autosave.
+- **Material 3 inspector** — position, size, fill, gradient, stroke, radius, opacity, blur,
+  glassmorphism, outer shadow, neon glow, typography, alignment, component states, options, icons and
+  navigation targets.
+- **Device preview** — compact/standard/large phones, small/standard/large tablets, custom
+  width/height/DPI, portrait/landscape and zoom. The animated neon-blue frame surrounds the active
+  canvas.
+- **Test mode** — native Compose buttons, switches, checkboxes, radio buttons, sliders, text fields,
+  dropdowns and screen navigation. Editing handles disappear and the document is not mutated by test
+  interactions.
+- **Code view** — generated JSON, standalone HTML/CSS and Jetpack Compose source, with copy and
+  export.
+- **ZIP export** — a real archive containing:
+  - `project/project.json` and `project/project_metadata.json`
+  - `code/screen.html` and `code/HomeScreen.kt`
+  - `documentation/README.md`
+  - `preview/phone.png` and `preview/tablet.png`, rendered from the document with Android Canvas
+  - `NOVA_EXPORT_MANIFEST.json`
+  - `assets/README.txt`
 
-## Features
+  The archive is written to the app cache and shared through the Android share sheet using a
+  `FileProvider`.
 
-- First-run server setup with URL validation and a persisted address.
-- Full-screen WebView with JavaScript, DOM storage, cookies and mixed-content compatibility for LAN
-  development servers.
-- File picker support for asset uploads and project import.
-- Android DownloadManager for HTTP downloads.
-- Menu with Reload, Server settings and Open in browser.
-- Connection error dialog with Retry, Server settings and Open in browser.
-- Back navigation follows WebView history.
-- Dark Material theme and adaptive launcher icon.
+## Local-first storage
 
-## Build
+Projects are stored in an on-device SQLite database (`data/ProjectStore.kt`). Every edit updates the
+in-memory `NovaProject`, schedules an autosave and refreshes the dashboard metadata. There is no
+server dependency, no login wall and no first-run network prompt.
+
+## Nova Cloud configuration
+
+The app has an optional build-time cloud endpoint:
+
+```properties
+# apps/android/gradle.properties
+novaCloudUrl=https://your-nova-cloud.example
+```
+
+It is exposed as `BuildConfig.NOVA_CLOUD_URL` and shown in Settings. When it is blank, the app reports
+**local-first mode** and works fully offline. The repository's `apps/server` is the reference Nova
+Cloud backend; deploying it is an infrastructure step that requires a host, database and OAuth
+credentials. This build does not ship a public managed endpoint, and it does not pretend to.
+
+## Architecture
+
+```
+apps/android/app/src/main/java/studio/nova/app/
+├── MainActivity.kt          Compose entry point
+├── ui/NovaApp.kt            dashboard/editor routing
+├── ui/DashboardScreen.kt    project dashboard, create/import/settings
+├── ui/Theme.kt              Material 3 dark/light schemes
+├── model/Model.kt           canonical NovaProject/NovaScreen/NovaNode
+├── model/Catalog.kt         component registry and defaults
+├── model/Templates.kt       templates and device presets
+├── data/ProjectStore.kt     SQLite persistence, import, duplicate
+├── editor/EditorViewModel.kt  editing, undo/redo, autosave, selection, devices
+├── editor/EditorScreen.kt   top bar, mode chips, bottom navigation
+├── editor/CanvasView.kt     scaled device frame, drag/resize, neon outline
+├── editor/NodeView.kt       native component renderer and test interactions
+├── editor/Panels.kt         components, layers, device and inspector sheets
+├── editor/CodeSheet.kt      generated code view
+├── export/CodeGenerator.kt  JSON, HTML and Compose generation
+├── export/Exporter.kt       ZIP + PNG preview rendering + share
+└── ui/ExportDialog.kt       export UI
+```
+
+## Build and test
 
 ```bash
 cd apps/android
-ANDROID_HOME=/path/to/android-sdk gradle :app:assembleRelease
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+ANDROID_HOME=/workspace/tools/android-sdk \
+/workspace/tools/gradle-8.9/bin/gradle :app:testDebugUnitTest :app:assembleRelease
 ```
 
-The release build is signed with the repository's `NOVA_KEYSTORE` secrets when present, otherwise
-it falls back to the debug key. CI uses the release key and verifies the signature.
-
-Version and version code live in `apps/android/gradle.properties` (`novaVersion`,
-`novaVersionCode`).
+The release build is signed with the `NOVA_KEYSTORE` environment variables when present; otherwise it
+falls back to the debug key. CI supplies the release key from repository secrets and verifies the
+signature with `apksigner`.
 
 ## CI and releases
 
@@ -43,28 +95,20 @@ Version and version code live in `apps/android/gradle.properties` (`novaVersion`
 - builds on pushes to `main` that touch `apps/android/**` or the workflow;
 - builds on tags matching `v*` and publishes a GitHub release;
 - supports manual `workflow_dispatch` with an optional `release` flag;
-- uploads `NovaStudio-v<version>.apk` and its `.sha256` as artifacts.
+- runs `:app:testDebugUnitTest` and `:app:assembleRelease`;
+- uploads `NovaStudio-v<version>.apk` and `.sha256`;
+- publishes the release for tags.
 
-To publish a release, update the version in `gradle.properties`, commit, then push a matching tag:
+Version and version code live in `apps/android/gradle.properties` (`novaVersion`, `novaVersionCode`).
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+## Current limitations
 
-The workflow requires these repository secrets for release signing:
-
-- `NOVA_KEYSTORE_BASE64`
-- `NOVA_STORE_PASSWORD`
-- `NOVA_KEY_ALIAS`
-- `NOVA_KEY_PASSWORD`
-
-The keystore and passwords are not committed. If the secrets are absent the workflow still builds an
-installable debug-signed APK and prints a warning.
-
-## Limitations
-
-- A server must be reachable from the phone; `localhost` on the phone is not your computer.
-- In-page blob downloads (ZIP exports generated in JavaScript) are not saved by WebView. Use a
-  desktop browser for those, or wire a JavaScript bridge in a future release.
-- The Android shell does not compile generated Kotlin/XML/ImGui projects; those are exported source.
+- The native client does **not** yet include accounts, invitations, comments or real-time
+  collaboration. Those remain in the web studio and server. The native document and store are
+  structured so a sync client can be added without changing the editor model.
+- No public managed Nova Cloud endpoint is deployed by this repository. `novaCloudUrl` is the seam
+  for one; deploying it needs infrastructure credentials that are not present here.
+- Generated Compose/HTML is source, not compiled inside the app.
+- No emulator or physical device is available in this environment. The APK is verified by a successful
+  Compose compile, native Kotlin unit tests, release packaging and signature checks, not by an
+  on-device UI run.

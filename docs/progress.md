@@ -1,6 +1,6 @@
 # Development progress
 
-Last verified: **2026-12-03** in the container described below.
+Last verified: **2026-12-04** in the container described below.
 
 ## Environment actually used
 
@@ -23,22 +23,25 @@ Everything below was executed here, not assumed.
 | 6. Customisation: deep inspectors, effects, glassmorphism, tokens, reusable components | Done | E2E “inspector exposes glassmorphism controls”; glass presets and effects in `Inspector.tsx` / renderer |
 | 7. Projects & accounts: dashboard, autosave, history, OAuth, cloud sync/collaboration | Done (OAuth requires provider credentials; Proton unsupported) | 27 server tests; E2E invite/accept/presence/live ops/role enforcement |
 | 8. Polish & quality: workflows, bugs, performance, accessibility, builds, exports, recovery | Ongoing but release-ready for the definition of done | 29/29 E2E checks; full ZIP export verified |
-| 9. Android APK and release automation | Done | Local `gradle :app:assembleRelease`; CI run 47225101664 built, release-key signed and published `v1.0.0` |
+| 9. Android APK and release automation | Done | Local `:app:testDebugUnitTest` (7 tests) and `:app:assembleRelease`; signed 11 MB native APK verified with `apksigner` |
+| 10. Native Android app (Compose, local-first) | Done for the native vertical slice | No WebView, no server prompt, SQLite projects, native canvas/inspector/device/test/code/export; see [android.md](android.md) |
 
-## Android APK
+## Native Android app
 
-`apps/android` is a dependency-free Android client (package `studio.nova.app`, API 26+) that
-connects to a Nova Studio server. It has first-run server setup, file picking, DownloadManager
-downloads, error recovery and a dark Material shell. The release APK was built locally and by
+`apps/android` is a native Kotlin + Jetpack Compose app (package `studio.nova.app`, API 26+), not a
+WebView shell. It opens into a local project dashboard, stores projects in on-device SQLite, and
+includes the canvas, inspector, device preview, native test mode, generated code view and ZIP export.
+There is no server setup screen. The release APK is built locally and by
 `.github/workflows/build.yml`, signed with the Nova Studio release key, verified with `apksigner`,
-and published as GitHub release **v1.0.0** with a SHA-256 checksum.
+and published as a GitHub release with a SHA-256 checksum.
 
 ```
 certificate SHA-256 0F:4D:B8:EE:3D:3E:9C:B7:DE:6C:1B:4B:C6:9C:17:16:F6:2F:56:08:FF:42:24:9E:6A:D5:AC:47:8E:BC:08:61
-release             https://github.com/Lynxifyy/Nova-Studio-Android/releases/tag/v1.0.0
+native tests        7 passed (templates, registry, serialization, JSON/HTML/Compose generation)
+release APK         11 MB, versionCode 2, versionName 1.1.0, Compose only
 ```
 
-See [android.md](android.md) for the build, signing secrets and limitations.
+See [android.md](android.md) for the native architecture, build, cloud configuration and limits.
 
 ## Verification log
 

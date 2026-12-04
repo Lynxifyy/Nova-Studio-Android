@@ -13,13 +13,36 @@ product; each item is either declared in the UI, reported by an API, or absent.
 - **C++/Dear ImGui runtime not built.** The ImGui adapter emits real `NovaScreens.h/.cpp`,
   `main.cpp` and `CMakeLists.txt`, but no C++ compiler is available here to build them and no ImGui
   host is bundled. The preview is the shared HTML renderer and is labelled compatibility.
-- **Kotlin/Android runtime not built.** Compose/XML/Material 3 outputs are source files. There is no
-  JDK, Android SDK, Gradle or emulator, so the generated projects are not compiled, installed or
-  run. Whether they compile in a real Android toolchain is unverified.
-- **No native Android preview.** Device preview, test mode and PNG export use the shared HTML
-  renderer. The UI states this; there is no hidden native execution.
+- **The native Android client is built, but not device-tested.** `apps/android` is a real Compose app
+  and its release APK compiles, packages and signs. No emulator or physical device is available, so
+  the UI has not been exercised on-device here. The native unit tests cover templates, the component
+  registry, serialization and code generation.
+- **Generated Android projects are still source.** Compose/XML/Material 3 output from the web studio
+  is text produced by adapters; those generated projects are not compiled by the product. The native
+  client's own Kotlin is compiled, but generated Compose files are not compiled inside the app.
+- **Two renderers, clearly separated.** The native client renders with Compose. The web studio uses
+  its shared HTML/CSS renderer. Generated Compose/XML/ImGui/SVG previews are labelled compatibility
+  previews; there is no hidden native execution.
 
-## 2. Collaboration semantics
+## 2. Native Android client
+
+- **No accounts or collaboration in the APK.** The native client is local-first. Discovery,
+  invitations, roles, comments and WebSocket presence remain in the web studio/server. The native
+  `NovaProject` and SQLite store are structured for a future sync client.
+- **No managed Nova Cloud endpoint is deployed.** `novaCloudUrl` is a build-time seam. Deploying
+  `apps/server` needs a host, database and OAuth credentials that are not present here.
+- **No on-device UI test run.** Compose compiles and the APK signs, but this environment has no KVM,
+  emulator or device, so runtime behaviour is verified by build, unit tests and static inspection.
+- **Limited component parity.** The native renderer covers the component catalog with generic
+  Compose surfaces; some advanced web-only effects (multiple shadows, per-corner radii, blend modes,
+  animation timeline) are not yet editable in the Android inspector.
+- **Export previews are model renders.** The Android exporter draws previews with Android Canvas,
+  not a screenshot of the Compose view. This is real rendering from the document but not a pixel
+  capture of the editor.
+- **Generated Compose is a starting point.** It is not compiled or round-tripped back into the
+  document.
+
+## 3. Collaboration semantics
 
 - **Not a full text CRDT.** Concurrent scalar edits use per-property last-writer-wins with Lamport
   clocks; structural edits are rebased. Simultaneous edits to the *same property* resolve
@@ -33,7 +56,7 @@ product; each item is either declared in the UI, reported by an API, or absent.
 - **Presence cursors are point coordinates** broadcast at pointer-move frequency; they are not
   interpolated or throttled adaptively.
 
-## 3. Accounts and notifications
+## 4. Accounts and notifications
 
 - **Proton sign-in is not implemented.** Proton does not offer a general third-party OAuth/OIDC
   flow. `GET /api/auth/providers` reports it as unsupported with a reason; no fake login exists.
@@ -46,7 +69,7 @@ product; each item is either declared in the UI, reported by an API, or absent.
 - **No account deletion / GDPR export flow.** Profile editing and discovery settings exist; full
   account lifecycle tooling does not.
 
-## 4. Server and infrastructure
+## 5. Server and infrastructure
 
 - **Single-node only.** SQLite, an in-process WebSocket hub and an in-memory export job map. There is
   no Redis, PostgreSQL, object storage, message queue or horizontal scaling. The seams are
@@ -59,7 +82,7 @@ product; each item is either declared in the UI, reported by an API, or absent.
   size are validated, and responses are sandboxed, but content is not sanitised beyond that.
 - **Rate limiting is in-memory** and per-process (auth and share-join endpoints).
 
-## 5. Collaboration features
+## 6. Collaboration features
 
 - **Commenter “suggest changes” is not a suggestion workflow.** Commenters can comment and reply but
   cannot propose patch-style edits that the owner applies. There is no suggestion diff.
@@ -72,7 +95,7 @@ product; each item is either declared in the UI, reported by an API, or absent.
 - **No ownership transfer UI.** The data model supports owner changes at the repository level, but
   the sharing dialog does not expose a transfer action.
 
-## 6. Editor depth
+## 7. Editor depth
 
 - **No animation timeline UI.** Animation presets, durations, delays, easing and loop are editable;
   a keyframe timeline is not.
@@ -87,7 +110,7 @@ product; each item is either declared in the UI, reported by an API, or absent.
 - **No multi-user text editing of generated code.** The code view is generated output; editing it
   does not feed back into the document (JSON import is the supported round-trip).
 
-## 7. Quality and testing gaps
+## 8. Quality and testing gaps
 
 - **Chromium-only E2E.** Playwright runs Chromium here; Firefox/WebKit, touch gestures, mobile
   viewports and screen readers were not exercised.
@@ -100,7 +123,7 @@ product; each item is either declared in the UI, reported by an API, or absent.
 - **No fuzzing of the operation log.** Normalization is defensive and tested against malformed input,
   but concurrent op fuzzing is not part of the suite.
 
-## 8. Export limits
+## 9. Export limits
 
 - **Previews need Chromium.** If Playwright/Chromium is unavailable, the export reports that previews
   could not be generated and produces no PNGs (never placeholders).
@@ -110,7 +133,7 @@ product; each item is either declared in the UI, reported by an API, or absent.
 - **No custom preview resolution UI beyond device targets.** Phone/tablet/custom targets and DPR are
   supported; arbitrary per-target pixel dimensions are limited to the custom device fields.
 
-## 9. Product polish still worth doing
+## 10. Product polish still worth doing
 
 - Thumbnails are generated as SVG previews of the active screen on save; raster thumbnails and
   per-screen gallery covers are not.

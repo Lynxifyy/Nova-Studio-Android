@@ -59,12 +59,19 @@ jobs:
             echo "::warning::NOVA_KEYSTORE_BASE64 is not configured; the APK will be debug-signed."
           fi
 
+      - name: Run native unit tests
+        working-directory: apps/android
+        env:
+          NOVA_CLOUD_URL: ${{ vars.NOVA_CLOUD_URL }}
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build release APK
         working-directory: apps/android
         env:
           NOVA_STORE_PASSWORD: ${{ secrets.NOVA_STORE_PASSWORD }}
           NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
           NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
+          NOVA_CLOUD_URL: ${{ vars.NOVA_CLOUD_URL }}
         run: |
           for attempt in 1 2 3; do
             if gradle :app:assembleRelease --no-daemon --stacktrace; then

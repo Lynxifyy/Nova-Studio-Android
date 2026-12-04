@@ -7,8 +7,9 @@ the extension seams. Read it alongside the code.
 
 ## 1. Constraints and the technology boundary
 
-The environment has Node.js, npm, Python and Chromium, and **no JDK, Android SDK, Gradle, Rust
-toolchain or C++ compiler**. Every choice follows from that.
+The web studio runs on Node.js, npm, Python and Chromium. The native Android client is built with
+JDK 21, Android SDK 35 and Gradle 8.9. There is **no Rust toolchain or C++ compiler**, and no
+emulator/device is available for runtime UI verification.
 
 | Layer | Implemented with | Why | What it does not do |
 | --- | --- | --- | --- |
@@ -16,16 +17,18 @@ toolchain or C++ compiler**. Every choice follows from that.
 | Studio UI | React 19 + Vite + Zustand + CodeMirror | Fast iteration, strong typing, mature editor primitives, Material-style theming. | Not a native desktop shell; it is a browser app. |
 | Server | Express 5 + `node:sqlite` + `ws` | No external services to provision; SQLite ships with Node 22+; single-node is enough for local-first collaboration. | Not horizontally scaled. The hub is single-process. |
 | Rendering | Shared HTML/CSS renderer, Chromium for export PNGs | One deterministic engine drives canvas, device preview, test mode and previews. Real DOM text metrics and real CSS blur/shadows. | It is **not** a Compose/Android renderer. |
-| Generated Android | Kotlin/XML/Gradle/SVG/C++ text from adapters | Real, inspectable source without an Android toolchain. | Not compiled, installed or executed here. |
+| Native Android client | Kotlin + Jetpack Compose (`apps/android`) | A real APK with a native editor, local SQLite persistence, Compose test mode and on-device rendering. No WebView, no server prompt. | Not yet account/collaboration-capable; no emulator run in this environment. |
+| Generated Android | Kotlin/XML/Gradle/SVG/C++ text from adapters | Real, inspectable source produced by the web studio. | Generated projects are not compiled by the product. |
 | Export previews | Playwright Chromium | Screenshots come from the real document at requested device sizes/DPR. | If Chromium is missing the job reports failure; no placeholder PNGs. |
 
 ### The native-preview seam
 
-`FormatAdapter.renderer` is `'native'` only for JSON and HTML because those are rendered by the
-shared engine. Compose, Android XML, Material 3, native Android, ImGui, CSS, JavaScript and SVG
-declare `'compatibility'`. A future native worker (emulator, Skia, ImGui harness) can consume the
-same `NovaDocument` and replace the compatibility stage without touching editor, persistence or
-collaboration.
+The native Android client renders the canonical document with Compose and a real on-device layout
+pass. In the web studio, `FormatAdapter.renderer` is `'native'` only for JSON and HTML because those
+are rendered by the shared HTML engine. Compose, Android XML, Material 3, native Android, ImGui, CSS,
+JavaScript and SVG declare `'compatibility'` there. A future native worker (emulator, Skia, ImGui
+harness) can consume the same `NovaDocument` and replace the compatibility stage without touching
+editor, persistence or collaboration.
 
 ---
 
